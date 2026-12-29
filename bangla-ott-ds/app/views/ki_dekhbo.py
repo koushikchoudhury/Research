@@ -47,9 +47,7 @@ if q:
     history = [{"role": m["role"], "content": m["content"]} for m in st.session_state["chat"][:-1]]
     with st.spinner("ভাবছি…"):
         res = bot.answer(q, user_id=uid, history=history)
-    # without an LLM the posters already say everything: keep the text to one line
-    text = res["reply"] if res["used_llm"] else "আপনার জন্য কয়েকটা পছন্দ:"
-    msg = {"role": "assistant", "content": text, "items": res["candidates"]["item_id"].tolist()}
+    msg = {"role": "assistant", "content": res["reply"], "items": res["candidates"]["item_id"].tolist()}
     st.session_state["chat"].append(msg)
     show(msg)
     with st.expander("ভেতরের খবর"):
