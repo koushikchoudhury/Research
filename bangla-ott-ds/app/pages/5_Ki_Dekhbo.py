@@ -1,5 +1,5 @@
 import streamlit as st
-from common import DISCLAIMER, data, model, setup
+from common import DISCLAIMER, data, model, provider_index, setup
 
 from bangla_ott.genai.assistant import WatchAssistant
 from bangla_ott.genai.llm import LLM, available_providers
@@ -9,8 +9,9 @@ st.title("💬 কী দেখব? · Ki dekhbo?")
 st.caption(DISCLAIMER)
 
 with st.sidebar:
-    prov = st.selectbox("LLM", available_providers(), help="'none' answers from retrieval only. "
-                        "Set GROQ_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY or run Ollama to enable others.")
+    provs = available_providers()
+    prov = st.selectbox("LLM", provs, index=provider_index(provs), help="'none' answers from retrieval only. "
+                        "Set GEMINI_API_KEY / GROQ_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY or run Ollama to enable others.")
     personal = st.toggle("Personalise for a viewer", value=False)
     uid = st.number_input("Viewer id", 0, int(data("users")["user_id"].max()), 0) if personal else None
     if st.button("Clear chat"):

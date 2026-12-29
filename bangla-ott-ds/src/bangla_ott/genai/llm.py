@@ -1,10 +1,10 @@
-"""Provider switch for LLM calls: none / ollama / groq / openai / anthropic.
+"""Provider switch for LLM calls: none / ollama / gemini / groq / openai / anthropic.
 
 Configured with environment variables (or Streamlit secrets copied into env):
 
-    LLM_PROVIDER = none | ollama | groq | openai | anthropic
+    LLM_PROVIDER = none | ollama | gemini | groq | openai | anthropic
     LLM_MODEL    = model name (optional; sensible default per provider)
-    GROQ_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY
+    GEMINI_API_KEY / GROQ_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY
     OLLAMA_HOST  = http://localhost:11434 (default)
 
 ``none`` never calls a network service; callers fall back to templates.
@@ -18,11 +18,12 @@ import requests
 
 DEFAULT_MODELS = {
     "ollama": "qwen2.5:3b",
+    "gemini": "gemini-3.8-flash",  # free tier in Google AI Studio; override with LLM_MODEL
     "groq": "llama-3.1-8b-instant",
     "openai": "gpt-4o-mini",
     "anthropic": "claude-haiku-5-5",
 }
-KEY_ENV = {"groq": "GROQ_API_KEY", "openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+KEY_ENV = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", "openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
 
 
 def available_providers() -> list[str]:
@@ -61,8 +62,9 @@ class LLM:
                 timeout=self.timeout)
             r.raise_for_status()
             return "".join(b.get("text", "") for b in r.json()["content"])
-        # OpenAI-compatible chat completions: openai, groq, ollama
+        # OpenAI-compatible chat completions: openai, gemini, groq, ollama
         base = {
+            "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
             "openai": "https://api.openai.com/v1",
             "groq": "https://api.groq.com/openai/v1",
             "ollama": os.getenv("OLLAMA_HOST", "http://localhost:11434") + "/v1",
