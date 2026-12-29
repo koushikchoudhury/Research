@@ -147,4 +147,31 @@ def test_empty_llm_reply_falls_back(tables, monkeypatch):
     r = bot.answer("ekta BD thriller")
     assert r["reply"].startswith("আপনার জন্য") and not r["used_llm"]
     assert "empty reply" in r["llm_error"] and "length" in r["llm_error"]
-    assert sent["reasoning"] == {"effort": "low", "exclude": True}
+    # second attempt switched reasoning off
+    assert sent["reasoning"] == {"enabled": False}
+
+
+def test_retry_without_reasoning_recovers(monkeypatch):
+    import bangla_ott.genai.llm as llm_mod
+
+    bodies = []
+
+    class Resp:
+        ok = True
+
+        def __init__(self, content, reason):
+            self.payload = {"choices": [{"message": {"content": content}, "finish_reason": reason}]}
+
+        def json(self):
+            return self.payload
+
+    def fake_post(url, headers, timeout, json):
+        bodies.append(dict(json["reasoning"]))
+        return Resp(None, "length") if len(bodies) == 1 else Resp("ঠিক আছে", "stop")
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setitem(llm_mod._usage, "day", None)
+    monkeypatch.setattr(llm_mod.requests, "post", fake_post)
+    assert LLM("openrouter").chat([{"role": "user", "content": "hi"}]) == "ঠিক আছে"
+    assert bodies == [{"effort": "low", "exclude": True}, {"enabled": False}]
+    assert llm_mod.calls_left_today() == 39  # the retry is not counted twice

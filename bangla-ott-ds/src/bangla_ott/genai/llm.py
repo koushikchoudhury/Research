@@ -29,6 +29,13 @@ def _check(r: requests.Response) -> None:
         raise LLMHTTPError(f"HTTP {r.status_code} from {r.url.split('?')[0]}: {r.text[:300]}")
 
 
+def _ran_out(data: dict) -> bool:
+    """True when the reply is empty because the token budget ran out (typically spent on reasoning)."""
+    choice = (data.get("choices") or [{}])[0]
+    content = (choice.get("message") or {}).get("content")
+    return choice.get("finish_reason") == "length" and not (content or "").strip() if not isinstance(content, list) else False
+
+
 def _content(data: dict, model: str) -> str:
     """Text of the first choice; providers may return None or a list of parts."""
     choice = (data.get("choices") or [{}])[0]
@@ -134,4 +141,13 @@ class LLM:
             body["reasoning"] = {"effort": "low", "exclude": True}
         r = requests.post(f"{base}/chat/completions", headers=headers, timeout=self.timeout, json=body)
         _check(r)
-        return _content(r.json(), self.model)
+        data = r.json()
+        if self.provider == "openrouter" and _ran_out(data):
+            # the model still thought until the limit: ask once more with reasoning switched off
+            # (models that cannot switch it off answer HTTP 400, which is reported as usual)
+            body["reasoning"] = {"enabled": False}
+            body["max_tokens"] = max(max_tokens, 1500)
+            r = requests.post(f"{base}/chat/completions", headers=headers, timeout=self.timeout, json=body)
+            _check(r)
+            data = r.json()
+        return _content(data, self.model)
