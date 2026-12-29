@@ -143,18 +143,22 @@ class WatchAssistant:
                 f"genres: {r.genres} | {r.description_en}" for r in cands.itertuples())
             system = ("You are a friendly recommendation assistant for a Bengali streaming service. "
                       "Recommend ONLY titles from the CANDIDATES list, never any other title. "
-                      "Pick the 3 best for the request, one short line each on why, "
-                      "as a markdown bullet list with one title per line. "
+                      "Write one markdown bullet for EACH of the CANDIDATES, in the given order: "
+                      "the title in bold, then one short line on why it suits the request. "
+                      "Start with one short friendly sentence, nothing after the list. "
                       "Write each title in Bengali script exactly as given in the list. "
                       f"Reply in {lang}. Be concise and warm.")
             msgs = list(history or [])[-6:] + [{"role": "user", "content": f"{message}\n\nCANDIDATES:\n{listing}"}]
             try:
                 out = self.llm.chat(msgs, system=system)
                 out = tidy_reply(out)
-                if self._grounded(out, cands):
-                    reply, used_llm = out, True
-                else:
+                covered = sum(t in out for t in cands["title_bn"])
+                if not self._grounded(out, cands):
                     llm_error = "reply named titles outside the candidates"
+                elif covered < len(cands):
+                    llm_error = f"reply covered {covered} of {len(cands)} titles"
+                else:
+                    reply, used_llm = out, True
             except Exception as exc:  # network / quota errors -> template answer, details only in the log
                 llm_error = f"{type(exc).__name__}: {exc}"
             if llm_error:

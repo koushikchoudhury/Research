@@ -186,3 +186,31 @@ def test_tidy_reply():
     assert "ষড়যন্ত্রে" in out and "ष" not in out
     assert "।" in out and "\u09e4" not in out  # the shared danda is left alone
     assert tidy_reply("- ক\n- খ") == "- ক\n- খ"  # already a list: unchanged
+
+
+def test_llm_reply_must_cover_every_title(tables, monkeypatch):
+    import bangla_ott.genai.llm as llm_mod
+
+    data = Interactions.from_events(tables["events"], tables["users"], tables["catalog"])
+    bot = WatchAssistant(tables["catalog"], ContentKNN().fit(data), llm=LLM("openrouter"))
+    cands, _ = bot.retrieve("ekta thriller")
+
+    class Resp:
+        ok = True
+
+        def __init__(self, text):
+            self.text_ = text
+
+        def json(self):
+            return {"choices": [{"message": {"content": self.text_}, "finish_reason": "stop"}]}
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setitem(llm_mod._usage, "day", None)
+    three = "\n".join(f"- **{t}** — ভালো" for t in cands["title_bn"][:3])
+    monkeypatch.setattr(llm_mod.requests, "post", lambda *a, **kw: Resp(three))
+    r = bot.answer("ekta thriller")
+    assert not r["used_llm"] and "covered 3 of 5" in r["llm_error"]
+    assert all(t in r["reply"] for t in cands["title_bn"])  # template list with all five
+    five = "দারুণ কিছু:\n" + "\n".join(f"- **{t}** — ভালো" for t in cands["title_bn"])
+    monkeypatch.setattr(llm_mod.requests, "post", lambda *a, **kw: Resp(five))
+    assert bot.answer("ekta thriller")["used_llm"]
