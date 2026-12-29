@@ -9,71 +9,68 @@ from bangla_ott.genai.insights import brief, facts
 from bangla_ott.genai.llm import LLM, available_providers
 from common import provider_index
 
-FEST_BN = {"Durga Puja": "দুর্গাপূজা", "Pre-Puja releases": "পুজোর রিলিজ", "Kali Puja / Diwali": "কালীপূজা",
-           "Winter holidays": "শীতের ছুটি", "Eid al-Fitr": "ঈদুল ফিতর", "Pohela Boishakh": "পয়লা বৈশাখ",
-           "Eid al-Adha": "ঈদুল আজহা"}
 
-page("বাংলা OTT ডেটা সায়েন্স", "হইচই-ধাঁচের প্ল্যাটফর্মে রেকমেন্ডেশন, চার্ন আর কনটেন্ট অ্যানালিটিক্স")
+page("Bangla OTT Data Science", "Recommendations, churn and content analytics for a hoichoi-style streaming platform")
 
 k = js("kpis.json")
 ui.kpis([
-    ("users", f"{k['active_subscribers']:,}", "সক্রিয় গ্রাহক"),
-    ("play", f"{k['monthly_active_viewers']:,}", "৩০ দিনে দর্শক"),
-    ("clock", f"{k['watch_hours_30d'] / 1000:,.1f}k", "৩০ দিনে ঘণ্টা দেখা"),
-    ("repeat", f"{100 * k['monthly_plan_churn_rate']:.1f}%", "মাসিক চার্ন"),
-    ("film", f"{k['titles']}", "টাইটেল"),
+    ("users", f"{k['active_subscribers']:,}", "active subscribers"),
+    ("play", f"{k['monthly_active_viewers']:,}", "viewers, 30 days"),
+    ("clock", f"{k['watch_hours_30d'] / 1000:,.1f}k", "hours watched, 30 days"),
+    ("repeat", f"{100 * k['monthly_plan_churn_rate']:.1f}%", "monthly churn"),
+    ("film", f"{k['titles']}", "titles"),
 ])
 
-st.subheader("এখন সবচেয়ে বেশি দেখা হচ্ছে")
+st.subheader("Most watched right now")
 top = with_meta(table("content_scorecard.parquet").head(12))
-top["cap"] = top["hours"].map(lambda h: f"{h:,.0f} ঘণ্টা")
+top["cap"] = top["hours"].map(lambda h: f"{h:,.0f} hours")
 ui.posters(top, caption_col="cap", score_col="hours", new_after_day=new_cutoff())
 
 left, right = st.columns([3, 2])
 with left:
-    st.subheader("রোজের দর্শক")
+    st.subheader("Daily viewers")
     daily = table("daily.parquet")
     fig = go.Figure(go.Scatter(x=daily["date"], y=daily["viewers"], fill="tozeroy", mode="lines",
                                line=dict(color=ui.ACCENT, width=1.5), fillcolor="rgba(229,9,20,.18)"))
     fests = [f for f in festival_frame().itertuples() if f.name != "Pre-Puja releases"]
     for i, f in enumerate(fests):
         fig.add_vrect(x0=f.start, x1=f.end + pd.Timedelta(days=1), opacity=0.15, line_width=0, fillcolor="#ffc078")
-        fig.add_annotation(x=f.start, y=1.0 + 0.07 * (i % 2), yref="paper", text=FEST_BN.get(f.name, f.name),
+        fig.add_annotation(x=f.start, y=1.0 + 0.07 * (i % 2), yref="paper", text=f.name,
                            showarrow=False, font=dict(size=11, color="#ffc078"), xanchor="left")
     lo, hi = daily["viewers"].min(), daily["viewers"].max()
     fig.update_layout(height=320, yaxis_title=None, xaxis_title=None, showlegend=False, margin=dict(t=45),
                       yaxis_range=[lo * 0.85, hi * 1.05])
     st.plotly_chart(fig, width="stretch")
 with right:
-    st.subheader("কে কার গল্প দেখে")
+    st.subheader("Who watches whose stories")
     xb = table("content_cross_border.parquet")
-    xb["region_bn"] = xb["region"].map(ui.REGION_BN)
+    xb["region_en"] = xb["region"].map(ui.REGION_EN)
     fig = go.Figure([
-        go.Bar(y=xb["region_bn"], x=xb["india_made_%"], name="ভারতের তৈরি", orientation="h", marker_color="#5fc4ff"),
-        go.Bar(y=xb["region_bn"], x=xb["bangladesh_made_%"], name="বাংলাদেশের তৈরি", orientation="h",
+        go.Bar(y=xb["region_en"], x=xb["india_made_%"], name="Made in India", orientation="h", marker_color="#5fc4ff"),
+        go.Bar(y=xb["region_en"], x=xb["bangladesh_made_%"], name="Made in Bangladesh", orientation="h",
                marker_color="#9ff0b8"),
     ])
     fig.update_layout(barmode="stack", height=320, xaxis=dict(ticksuffix="%", range=[0, 100]),
                       legend=dict(orientation="h", y=-0.15))
     st.plotly_chart(fig, width="stretch")
 
-st.subheader("ভেতরে কী আছে")
+st.subheader("Inside")
 c = st.columns(5)
-links = [("views/recommend.py", "রেকমেন্ডেশন", ":material/movie:"), ("views/churn.py", "চার্ন প্রেডিকশন", ":material/trending_down:"),
-         ("views/content.py", "কনটেন্ট অ্যানালিটিক্স", ":material/insights:"), ("views/ab_lab.py", "A/B টেস্ট", ":material/science:"),
-         ("views/ki_dekhbo.py", "কী দেখব? চ্যাট", ":material/chat:")]
+links = [("views/recommend.py", "Recommendations", ":material/movie:"), ("views/churn.py", "Churn prediction", ":material/trending_down:"),
+         ("views/content.py", "Content analytics", ":material/insights:"), ("views/ab_lab.py", "A/B testing", ":material/science:"),
+         ("views/ki_dekhbo.py", "কী দেখব? chat", ":material/chat:")]
 for col, (path, label, icon) in zip(c, links):
     col.page_link(path, label=label, icon=icon)
 
-with st.expander("সাপ্তাহিক রিপোর্ট লিখে দাও"):
+with st.expander("Write the weekly brief"):
     provs = available_providers()
-    prov = st.selectbox("লেখক", provs, index=provider_index(provs))
-    if st.button("লেখো"):
+    prov = st.selectbox("Writer", provs, index=provider_index(provs))
+    if st.button("Write"):
         f = facts(k, table("content_scorecard.parquet"), table("content_acquisition.parquet"),
                   table("content_festival.parquet"), table("content_cross_border.parquet").set_index("region"),
                   table("churn_metrics.csv"))
-        with st.spinner("লিখছি…"):
-            text, _ = brief(f, LLM(prov), language="Bengali")
+        with st.spinner("Writing…"):
+            text, _ = brief(f, LLM(prov), language="English")
         st.markdown(text)
 
 footer()

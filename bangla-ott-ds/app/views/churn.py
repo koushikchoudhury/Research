@@ -5,55 +5,55 @@ from common import footer, model, page, table
 import ui
 from bangla_ott.churn.model import explain_row
 
-FEAT_BN = {
-    "completion_rate_28d": "শেষ করার হার", "minutes_28d": "২৮ দিনে মিনিট", "tenure_days": "কতদিনের গ্রাহক",
-    "channel": "কোথা থেকে এসেছেন", "n_prior_periods": "আগের রিনিউ", "genre_entropy_28d": "জনরার বৈচিত্র্য",
-    "days_since_last_watch": "শেষ দেখার পর দিন", "minutes_prev_28d": "আগের ২৮ দিনে মিনিট",
-    "abandoned_titles_28d": "মাঝপথে ছাড়া টাইটেল", "bd_content_share_28d": "বাংলাদেশি কনটেন্ট",
-    "plan": "প্ল্যান", "region": "অঞ্চল", "active_days_28d": "সক্রিয় দিন", "plays_28d": "প্লে",
-    "distinct_titles_28d": "আলাদা টাইটেল", "minutes_7d": "৭ দিনে মিনিট", "series_in_progress": "সিরিজ চলছে",
-    "trend_ratio": "দেখার ট্রেন্ড", "device": "ডিভাইস", "age_band": "বয়স", "price": "দাম",
-    "new_release_share_28d": "নতুন রিলিজ", "autoplay_share_28d": "অটোপ্লে", "tv_share_28d": "টিভিতে দেখা",
-    "finished_series_28d": "শেষ করা সিরিজ", "is_winback": "ফিরে আসা গ্রাহক",
+FEAT_EN = {
+    "completion_rate_28d": "completion rate", "minutes_28d": "minutes, 28 d", "tenure_days": "tenure",
+    "channel": "acquisition channel", "n_prior_periods": "prior renewals", "genre_entropy_28d": "genre variety",
+    "days_since_last_watch": "days since last watch", "minutes_prev_28d": "minutes, previous 28 d",
+    "abandoned_titles_28d": "abandoned titles", "bd_content_share_28d": "Bangladeshi content share",
+    "plan": "plan", "region": "region", "active_days_28d": "active days", "plays_28d": "plays",
+    "distinct_titles_28d": "distinct titles", "minutes_7d": "minutes, 7 d", "series_in_progress": "series in progress",
+    "trend_ratio": "watch trend", "device": "device", "age_band": "age band", "price": "price",
+    "new_release_share_28d": "new-release share", "autoplay_share_28d": "autoplay share", "tv_share_28d": "TV share",
+    "finished_series_28d": "finished series", "is_winback": "win-back",
 }
 
-page("চার্ন প্রেডিকশন", "রিনিউয়ের ৭ দিন আগে জানা যায় কে চলে যেতে পারেন")
+page("Churn prediction", "Who may leave, known 7 days before renewal")
 
 m = table("churn_metrics.csv").set_index("model")
 dec = table("churn_deciles.csv")
 ui.kpis([
     ("target", f"{m.loc['logistic', 'roc_auc']:.2f}", "ROC-AUC"),
-    ("trend", f"{m.loc['logistic', 'lift@10%']:.1f}×", "ঝুঁকির শীর্ষ ১০%-এ চার্ন"),
-    ("repeat", f"{100 * m.loc['logistic', 'base_rate']:.0f}%", "গড় চার্ন"),
-    ("alert", f"₹{dec.iloc[0]['revenue_at_risk'] / 1000:,.0f}k", "শীর্ষ ঝুঁকিতে রাজস্ব"),
+    ("trend", f"{m.loc['logistic', 'lift@10%']:.1f}×", "churn lift, riskiest 10%"),
+    ("repeat", f"{100 * m.loc['logistic', 'base_rate']:.0f}%", "average churn"),
+    ("alert", f"₹{dec.iloc[0]['revenue_at_risk'] / 1000:,.0f}k", "revenue at risk, top decile"),
 ])
 
 c1, c2 = st.columns(2)
 with c1:
-    st.subheader("ঝুঁকির ধাপে চার্ন")
+    st.subheader("Churn by risk decile")
     d = dec.sort_values("risk_decile")
     fig = go.Figure([
-        go.Bar(x=d["risk_decile"], y=100 * d["actual"], name="আসল", marker_color=ui.ACCENT),
-        go.Scatter(x=d["risk_decile"], y=100 * d["predicted"], name="মডেলের অনুমান", mode="lines+markers",
+        go.Bar(x=d["risk_decile"], y=100 * d["actual"], name="actual", marker_color=ui.ACCENT),
+        go.Scatter(x=d["risk_decile"], y=100 * d["predicted"], name="predicted", mode="lines+markers",
                    line=dict(color="#ffc078", width=3)),
     ])
-    fig.update_layout(height=330, xaxis=dict(title="ঝুঁকির ধাপ (১০ = সবচেয়ে বেশি)", dtick=1),
+    fig.update_layout(height=330, xaxis=dict(title="risk decile (10 = riskiest)", dtick=1),
                       yaxis=dict(ticksuffix="%"), legend=dict(orientation="h", y=1.12))
     st.plotly_chart(fig, width="stretch")
 with c2:
-    st.subheader("চার্নের মূল কারণ")
+    st.subheader("Main churn drivers")
     imp = table("churn_importance.csv").head(8).iloc[::-1]
-    fig = go.Figure(go.Bar(x=imp["importance"], y=imp["feature"].map(lambda f: FEAT_BN.get(f, f)), orientation="h",
+    fig = go.Figure(go.Bar(x=imp["importance"], y=imp["feature"].map(lambda f: FEAT_EN.get(f, f)), orientation="h",
                            marker_color="#5fc4ff"))
-    fig.update_layout(height=330, xaxis_title="গুরুত্ব", yaxis_title=None)
+    fig.update_layout(height=330, xaxis_title="importance", yaxis_title=None)
     st.plotly_chart(fig, width="stretch")
 
 st.divider()
-st.subheader("একজন গ্রাহক")
+st.subheader("One subscriber")
 feat = table("churn_features.parquet")
 scored = table("churn_test_scored.parquet").sort_values("p_gbm", ascending=False).head(150)
-pid = st.selectbox("ঝুঁকিতে থাকা গ্রাহক", scored["period_id"],
-                   format_func=lambda p: f"দর্শক #{int(scored.set_index('period_id').at[p, 'user_id'])}")
+pid = st.selectbox("High-risk subscriber", scored["period_id"],
+                   format_func=lambda p: f"Viewer #{int(scored.set_index('period_id').at[p, 'user_id'])}")
 row = feat[feat["period_id"] == pid]
 p = float(scored.set_index("period_id").at[pid, "p_gbm"])
 g1, g2 = st.columns([1, 2])
@@ -64,13 +64,13 @@ with g1:
                                                    dict(range=[50, 100], color="#3a1f22")])))
     fig.update_layout(height=230)
     st.plotly_chart(fig, width="stretch")
-    st.caption("আসলে: " + ("চলে গেছেন" if int(row["churned"].iloc[0]) else "রিনিউ করেছেন"))
+    st.caption("Actual outcome: " + ("churned" if int(row["churned"].iloc[0]) else "renewed"))
 with g2:
     ex = explain_row(model("churn_models.joblib")["logistic"], row).iloc[::-1]
     names = ex["feature"].str.replace("num__", "").str.replace("cat__", "")
-    names = names.map(lambda f: next((v for k, v in FEAT_BN.items() if f.startswith(k)), f))
+    names = names.map(lambda f: next((v for k, v in FEAT_EN.items() if f.startswith(k)), f))
     fig = go.Figure(go.Bar(x=ex["contribution"], y=names, orientation="h",
                            marker_color=[ui.ACCENT if v > 0 else "#9ff0b8" for v in ex["contribution"]]))
-    fig.update_layout(height=260, xaxis_title="← রিনিউয়ের দিকে · চার্নের দিকে →", yaxis_title=None)
+    fig.update_layout(height=260, xaxis_title="← towards renewal · towards churn →", yaxis_title=None)
     st.plotly_chart(fig, width="stretch")
 footer()

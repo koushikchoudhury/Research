@@ -58,4 +58,4 @@ if q:
                    f"ধরন: {i.kind or '-'} · নতুন: {i.recent} · LLM: {res['used_llm']}")
         if res["llm_error"]:
             st.caption(res["llm_error"][:200])
-footer()
+footer(bengali=True)

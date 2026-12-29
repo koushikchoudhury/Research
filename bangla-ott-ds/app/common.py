@@ -17,8 +17,10 @@ from bangla_ott.config import ARTIFACT_DIR, SimConfig  # noqa: E402
 
 import ui  # noqa: E402
 
-DISCLAIMER = ("অনানুষ্ঠানিক পোর্টফোলিও প্রজেক্ট, হইচই কেস স্টাডি। টাইটেলের নাম পাবলিক তালিকা থেকে; দর্শক, প্লে আর "
-              "সাবস্ক্রিপশন সবই সিমুলেটেড, হইচই-এর আসল ডেটা নয়। পোস্টারগুলো কোডে আঁকা।")
+DISCLAIMER = ("Unofficial portfolio project, hoichoi as the case study. Title names come from public listings; all viewers, "
+              "plays and subscriptions are simulated, not hoichoi data. Posters are generated in code.")
+DISCLAIMER_BN = ("অনানুষ্ঠানিক পোর্টফোলিও প্রজেক্ট, হইচই কেস স্টাডি। টাইটেলের নাম পাবলিক তালিকা থেকে; দর্শক, প্লে আর "
+                 "সাবস্ক্রিপশন সবই সিমুলেটেড, হইচই-এর আসল ডেটা নয়। পোস্টারগুলো কোডে আঁকা।")
 
 
 def init():
@@ -46,7 +48,7 @@ def _build_artifacts() -> bool:
 def ensure_artifacts():
     if (ARTIFACT_DIR / "summary.json").exists():
         return
-    with st.spinner("প্রথমবার চালু হচ্ছে: দর্শক সিমুলেশন আর মডেল ট্রেনিং চলছে…"):
+    with st.spinner("First start: simulating viewers and training models (about 30 s)…"):
         _build_artifacts()
 
 
@@ -54,8 +56,8 @@ def page(title: str, subtitle: str = ""):
     ui.hero(title, subtitle)
 
 
-def footer():
-    ui.footer(DISCLAIMER)
+def footer(bengali: bool = False):
+    ui.footer(DISCLAIMER_BN if bengali else DISCLAIMER)
 
 
 @st.cache_data
@@ -90,7 +92,7 @@ def with_meta(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def new_cutoff() -> int:
-    """Titles released in the last 60 simulated days get a 'নতুন' badge."""
+    """Titles released in the last 60 simulated days get a 'নতুন' (new) badge."""
     return int(data("events")["day"].max()) - 60
 
 
