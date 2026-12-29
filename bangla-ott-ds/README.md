@@ -14,7 +14,7 @@ audience spans West Bengal, Bangladesh and the diaspora, with a catalogue led by
 | 📉 Churn | "Who will not renew, and why?" | Features 7 days before renewal (no leakage), logistic + gradient boosting, calibration, lift, risk deciles, per-subscriber explanation |
 | 📊 Content analytics | "Which titles earn their budget?" | Title scorecard, acquisition titles, retention lift, genre trends by region, Durga Puja / Eid effects, daypart heatmap, release decay, content map |
 | 🧪 A/B lab | "Did the new row work? How many users do we need?" | Power / sample size, CUPED, SRM check, bootstrap, retention-offer uplift targeting |
-| 💬 Ki dekhbo? | Conversational discovery in Bangla, Banglish or English | Retrieval-grounded LLM chat, provider switch (none / Ollama / Gemini / Groq / OpenAI / Anthropic), hallucination guard |
+| 💬 Ki dekhbo? | Conversational discovery in Bangla, Banglish or English | Retrieval-grounded LLM chat, provider switch (none / Ollama / OpenRouter / Gemini / Groq / OpenAI / Anthropic), hallucination guard |
 
 ```mermaid
 flowchart LR
@@ -144,7 +144,7 @@ bangla-ott-ds/
 ## GenAI: Ki dekhbo?
 
 ```bash
-export LLM_PROVIDER=gemini GEMINI_API_KEY=... # or ollama / groq / openai / anthropic; default "none"
+export LLM_PROVIDER=openrouter OPENROUTER_API_KEY=...  # or ollama / gemini / groq / openai / anthropic; default "none"
 streamlit run app/Home.py                     # page "Ki dekhbo?"
 ```
 
@@ -152,6 +152,8 @@ The bot detects Bangla script, Banglish or English and parses genre, country and
 (`goyenda`, `ভূত`, `Bangladesh-er`, `সিনেমা` …). It retrieves candidates with Bangla text search plus the
 viewer's hybrid scores, then lets the LLM choose and explain only from those candidates. A post-check
 rejects any reply that names a catalogue title outside the list and falls back to a template answer.
+Hosted providers are capped at `LLM_DAILY_LIMIT` calls per day for the whole app (default 40); after that
+the app answers from retrieval alone, so a shared public link cannot run up a bill or exhaust a free quota.
 The weekly brief on the Home page works the same way: pandas computes the numbers, and the LLM only
 writes them up.
 
