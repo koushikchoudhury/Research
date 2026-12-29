@@ -52,3 +52,28 @@ def test_assistant_template_is_grounded(tables):
     assert not res["used_llm"]
     assert all(t in res["reply"] for t in res["candidates"]["title_bn"])
     assert (res["candidates"]["kind"] == "series").all()
+
+
+def test_gemini_uses_openai_compatible_endpoint(monkeypatch):
+    import bangla_ott.genai.llm as llm_mod
+
+    calls = {}
+
+    class Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"message": {"content": "ok"}}]}
+
+    def fake_post(url, headers, json, timeout):
+        calls.update(url=url, auth=headers.get("authorization"), model=json["model"])
+        return Resp()
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(llm_mod.requests, "post", fake_post)
+    out = LLM("gemini").chat([{"role": "user", "content": "hi"}], system="be brief")
+    assert out == "ok"
+    assert calls["url"] == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    assert calls["auth"] == "Bearer test-key" and calls["model"].startswith("gemini")
+    assert "gemini" in llm_mod.available_providers()

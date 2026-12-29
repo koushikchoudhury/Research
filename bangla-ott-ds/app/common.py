@@ -63,5 +63,11 @@ def model(name: str):
     return joblib.load(ARTIFACT_DIR / name)
 
 
+def provider_index(providers: list[str]) -> int:
+    """Pre-select LLM_PROVIDER from secrets/env when it is usable."""
+    want = os.getenv("LLM_PROVIDER", "none").lower()
+    return providers.index(want) if want in providers else 0
+
+
 def title_label(cat: pd.DataFrame) -> dict[int, str]:
     return {r.item_id: f"{r.title} · {r.title_bn}" for r in cat.itertuples()}

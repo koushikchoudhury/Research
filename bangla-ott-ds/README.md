@@ -14,7 +14,7 @@ audience spans West Bengal, Bangladesh and the diaspora, with a catalogue led by
 | 📉 Churn | "Who will not renew, and why?" | Features 7 days before renewal (no leakage), logistic + gradient boosting, calibration, lift, risk deciles, per-subscriber explanation |
 | 📊 Content analytics | "Which titles earn their budget?" | Title scorecard, acquisition titles, retention lift, genre trends by region, Durga Puja / Eid effects, daypart heatmap, release decay, content map |
 | 🧪 A/B lab | "Did the new row work? How many users do we need?" | Power / sample size, CUPED, SRM check, bootstrap, retention-offer uplift targeting |
-| 💬 Ki dekhbo? | Conversational discovery in Bangla, Banglish or English | Retrieval-grounded LLM chat, provider switch (none / Ollama / Groq / OpenAI / Anthropic), hallucination guard |
+| 💬 Ki dekhbo? | Conversational discovery in Bangla, Banglish or English | Retrieval-grounded LLM chat, provider switch (none / Ollama / Gemini / Groq / OpenAI / Anthropic), hallucination guard |
 
 ```mermaid
 flowchart LR
@@ -144,7 +144,7 @@ bangla-ott-ds/
 ## GenAI: Ki dekhbo?
 
 ```bash
-export LLM_PROVIDER=groq GROQ_API_KEY=...     # or ollama / openai / anthropic; default "none"
+export LLM_PROVIDER=gemini GEMINI_API_KEY=... # or ollama / groq / openai / anthropic; default "none"
 streamlit run app/Home.py                     # page "Ki dekhbo?"
 ```
 

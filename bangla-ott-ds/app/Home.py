@@ -2,7 +2,7 @@
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from common import DISCLAIMER, js, setup, table
+from common import DISCLAIMER, js, provider_index, setup, table
 
 from bangla_ott.data.calendar import festival_frame
 from bangla_ott.genai.insights import brief, facts
@@ -41,7 +41,8 @@ with right:
                  hide_index=True, width="stretch")
 
 st.subheader("📝 Weekly brief")
-prov = st.selectbox("Writer", available_providers(), help="'none' = template; others need a key or a local Ollama")
+provs = available_providers()
+prov = st.selectbox("Writer", provs, index=provider_index(provs), help="'none' = template; others need a key or a local Ollama")
 lang = st.radio("Language", ["English", "Bengali"], horizontal=True)
 if st.button("Write brief"):
     f = facts(k, table("content_scorecard.parquet"), table("content_acquisition.parquet"),
