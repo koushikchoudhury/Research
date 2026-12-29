@@ -4,6 +4,7 @@ from common import data, footer, model, new_cutoff, page, provider_index, with_m
 
 import ui
 from bangla_ott.genai.assistant import WatchAssistant
+from bangla_ott.genai.conversation import ChatState, Conversation
 from bangla_ott.genai.llm import LLM, available_providers, calls_left_today
 
 page("কী দেখব?", "মনের কথা লেখো, বাংলা, Banglish বা English-এ")
@@ -16,10 +17,12 @@ with st.sidebar:
     uid = st.number_input("দর্শক", 0, int(data("users")["user_id"].max()), 0) if personal else None
     if st.button("চ্যাট মুছে দাও"):
         st.session_state["chat"] = []
+        st.session_state["chat_state"] = ChatState()
 
 hyb = model("recsys_hybrid.joblib")
-bot = WatchAssistant(data("catalog"), hyb.components["content"], hyb, LLM(prov))
+bot = Conversation(WatchAssistant(data("catalog"), hyb.components["content"], hyb, LLM(prov)))
 st.session_state.setdefault("chat", [])
+st.session_state.setdefault("chat_state", ChatState())
 
 
 def title_table(items: list[int], scores: list[float] | None = None) -> pd.DataFrame:
@@ -39,7 +42,14 @@ def title_table(items: list[int], scores: list[float] | None = None) -> pd.DataF
 
 def show(msg: dict, key: str):
     with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
+        if msg.get("focus") is not None:  # a question about one title: its poster next to the answer
+            c1, c2 = st.columns([1, 4])
+            with c1:
+                ui.posters(with_meta(pd.DataFrame({"item_id": [msg["focus"]]})), new_after_day=new_cutoff())
+            with c2:
+                st.markdown(msg["content"])
+        else:
+            st.markdown(msg["content"])
         if msg.get("items"):
             ui.posters(with_meta(pd.DataFrame({"item_id": msg["items"]})), new_after_day=new_cutoff())
             csv = title_table(msg["items"], msg.get("scores")).to_csv(index=False).encode("utf-8-sig")
@@ -50,9 +60,12 @@ def show(msg: dict, key: str):
 for n, m in enumerate(st.session_state["chat"]):
     show(m, str(n))
 
-if not st.session_state["chat"]:
+chat = st.session_state["chat"]
+if not chat:
     ex = ["আজ রাতে একটা টানটান গোয়েন্দা সিরিজ", "Bangladesh-er notun thriller", "পরিবারের সবাই মিলে হাসির কিছু"]
     pick = st.pills("উদাহরণ", ex, label_visibility="collapsed")
+elif chat[-1]["role"] == "assistant" and chat[-1].get("chips"):
+    pick = st.pills("মুড", chat[-1]["chips"], label_visibility="collapsed", key=f"chips-{len(chat)}")
 else:
     pick = None
 
@@ -63,13 +76,19 @@ if q:
     show(user_msg, "new-user")
     history = [{"role": m["role"], "content": m["content"]} for m in st.session_state["chat"][:-1]]
     with st.spinner("ভাবছি…"):
-        res = bot.answer(q, user_id=uid, history=history)
-    msg = {"role": "assistant", "content": res["reply"], "items": res["candidates"]["item_id"].tolist(),
-           "scores": res["candidates"]["match_score"].tolist()}
+        res = bot.turn(q, st.session_state["chat_state"], user_id=uid, history=history)
+    st.session_state["chat_state"] = res["state"]
+    cands = res["candidates"]
+    msg = {"role": "assistant", "content": res["reply"], "focus": res["focus"], "chips": res["chips"],
+           "items": cands["item_id"].tolist() if len(cands) else [],
+           "scores": cands["match_score"].tolist() if len(cands) else None}
     st.session_state["chat"].append(msg)
     show(msg, "new-bot")
-    with st.expander("সার্চে পাওয়া সব টাইটেল"):
-        st.dataframe(title_table(msg["items"], msg["scores"]), hide_index=True, width="stretch")
+    if msg["items"]:
+        with st.expander("সার্চে পাওয়া সব টাইটেল"):
+            st.dataframe(title_table(msg["items"], msg["scores"]), hide_index=True, width="stretch")
+    if msg["chips"]:
+        st.rerun()  # draw the mood chips under this answer
 if prov not in ("none", "ollama"):
     quota_box.caption(f"আজ আর {calls_left_today()}টা LLM উত্তর")
 footer(bengali=True)

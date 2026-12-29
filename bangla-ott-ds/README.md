@@ -176,6 +176,13 @@ viewer's hybrid scores, then lets the LLM choose and explain only from those can
 rejects any reply that names a catalogue title outside the list and falls back to a template answer.
 Hosted providers are capped at `LLM_DAILY_LIMIT` calls per day for the whole app (default 40); after that
 the app answers from retrieval alone, so a shared public link cannot run up a bill or exhaust a free quota.
+It also holds a conversation (`src/bangla_ott/genai/conversation.py`): "aro dao" / "more" brings five
+new titles for the same request; "series na, film" or "shudhu bangladesher" changes only that part of
+the previous request; "Byomkesh kemon?" answers about that title with five similar ones; moods such as
+"mon kharap" map to genres; greetings and thanks get a short reply; a vague "ki dekhbo?" is answered
+with a question and mood chips. All of this works without an LLM; with one, the replies read more
+naturally and the LLM is told what was already shown.
+
 The weekly brief on the Home page works the same way: pandas computes the numbers, and the LLM only
 writes them up.
 
