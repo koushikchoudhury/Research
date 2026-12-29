@@ -1,0 +1,9 @@
+artifacts/
+data/generated/
+data/movielens/
+data/seed/hoichoi_seed_titles_tmdb.csv
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.streamlit/secrets.toml

@@ -1,0 +1,4 @@
+# Optional extras (not needed for Streamlit Community Cloud)
+torch>=2.2                  # BPR model in recsys/bpr_torch.py
+sentence-transformers>=3.0  # TextEmbedder(backend="sbert"), multilingual-e5 understands Bangla
+pytest>=8

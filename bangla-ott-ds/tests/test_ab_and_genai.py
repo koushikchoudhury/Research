@@ -1,0 +1,54 @@
+import numpy as np
+
+from bangla_ott.experiments.ab import (cuped_adjust, diff_in_means, sample_size_mean, sample_size_proportion,
+                                       simulate_reco_ab, srm_check)
+from bangla_ott.genai.assistant import WatchAssistant, detect_language, parse_intent
+from bangla_ott.genai.llm import LLM
+from bangla_ott.recsys.models import ContentKNN, Interactions
+
+
+def test_power_formulas():
+    n = sample_size_proportion(0.10, 0.01)
+    assert 13_000 < n < 16_000
+    assert sample_size_mean(100, 5, variance_reduction=0.5) < sample_size_mean(100, 5)
+
+
+def test_cuped_reduces_variance():
+    rng = np.random.default_rng(0)
+    x = rng.gamma(2, 50, 5000)
+    y = 0.8 * x + rng.normal(0, 20, 5000)
+    _, vr = cuped_adjust(y, x)
+    assert vr > 0.5
+
+
+def test_srm_and_diff():
+    assert srm_check(5000, 5050) > 0.05 and srm_check(5000, 6000) < 1e-6
+    rng = np.random.default_rng(1)
+    y = np.r_[rng.normal(10, 1, 400), rng.normal(11, 1, 400)]
+    t = np.r_[np.zeros(400, bool), np.ones(400, bool)]
+    r = diff_in_means(y, t)
+    assert r["ci_low"] < 1.0 < r["ci_high"] and r["p_value"] < 0.001
+
+
+def test_simulated_reco_ab(tables):
+    r = simulate_reco_ab(tables["events"], true_lift=0.1, seed=1)
+    assert r["cuped_variance_reduction"] > 0
+    assert r["cuped"]["ci_high"] - r["cuped"]["ci_low"] < r["raw"]["ci_high"] - r["raw"]["ci_low"]
+
+
+def test_intent_parsing():
+    i = parse_intent("Bangladesh-er kono thriller series bolo")
+    assert "thriller" in i.genres and i.origin == "BD" and i.kind == "series" and i.language == "bn_roman"
+    j = parse_intent("আজ রাতে একটা ভূতের সিনেমা")
+    assert "horror" in j.genres and j.kind == "film" and j.language == "bn"
+    assert detect_language("something funny please") == "en"
+
+
+def test_assistant_template_is_grounded(tables):
+    data = Interactions.from_events(tables["events"], tables["users"], tables["catalog"])
+    content = ContentKNN().fit(data)
+    bot = WatchAssistant(tables["catalog"], content, llm=LLM("none"))
+    res = bot.answer("একটা গোয়েন্দা সিরিজ")
+    assert not res["used_llm"]
+    assert all(t in res["reply"] for t in res["candidates"]["title_bn"])
+    assert (res["candidates"]["kind"] == "series").all()
