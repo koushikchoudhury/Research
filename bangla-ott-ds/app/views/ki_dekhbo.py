@@ -70,11 +70,6 @@ if q:
     show(msg, "new-bot")
     with st.expander("সার্চে পাওয়া সব টাইটেল"):
         st.dataframe(title_table(msg["items"], msg["scores"]), hide_index=True, width="stretch")
-        i = res["intent"]
-        st.caption(f"জনরা: {', '.join(ui.GENRE_BN.get(g, g) for g in i.genres) or '-'} · দেশ: {i.origin or '-'} · "
-                   f"ধরন: {i.kind or '-'} · নতুন: {i.recent} · LLM: {res['used_llm']}")
-        if res["llm_error"]:
-            st.caption(res["llm_error"][:200])
 if prov not in ("none", "ollama"):
     quota_box.caption(f"আজ আর {calls_left_today()}টা LLM উত্তর")
 footer(bengali=True)
