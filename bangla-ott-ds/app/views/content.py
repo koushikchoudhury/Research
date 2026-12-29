@@ -2,7 +2,8 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
-from common import data, footer, live_note, live_tmdb, live_youtube, model, new_cutoff, page, table, with_meta
+from common import (data, footer, live_enabled, live_note, live_tmdb, live_youtube, model, new_cutoff, page,
+                    table, with_meta)
 
 import ui
 
@@ -10,8 +11,11 @@ GENRE = {k: ui.GENRE_EN.get(k, k) for k in ui.PALETTE}
 
 page("Content analytics", "What people watch, what brings them in, and when they watch")
 
-t1, t2, t3, t4, t5, t6 = st.tabs(["Titles", "Acquisition & retention", "Trends & festivals", "When people watch",
-                                  "Content map", "Real buzz (live)"])
+names = ["Titles", "Acquisition & retention", "Trends & festivals", "When people watch", "Content map"]
+if live_enabled():  # the live tab appears only once a TMDB or YouTube key is set
+    names.append("Real buzz (live)")
+tabs = st.tabs(names)
+t1, t2, t3, t4, t5 = tabs[:5]
 
 with t1:
     sc = with_meta(table("content_scorecard.parquet"))
@@ -88,41 +92,39 @@ with t5:
     content = model("recsys_hybrid.joblib").components["content"]
     top, sims = content.embedder.search(q, content.item_vecs, k=10)
     ui.posters(with_meta(pd.DataFrame({"item_id": top, "sim": sims})), score_col="sim")
-with t6:
-    yt, yt_status, yt_at = live_youtube()
-    tm, tm_status, tm_at = live_tmdb()
-    if yt is None and tm is None:
-        st.info("Real data coming soon: live YouTube trailer views and TMDB ratings for the real hoichoi titles. "
-                "Everything else in this app is simulated.", icon=":material/schedule:")
-    st.subheader("Trailer views · YouTube")
-    if yt is not None and len(yt):
-        y = yt.head(15).iloc[::-1]
-        fig = go.Figure(go.Bar(x=y["views"], y=y["title"], orientation="h",
-                               marker_color=[ui.ACCENT if o == "IN" else "#9ff0b8" for o in y["origin"]],
-                               customdata=y[["video_title", "likes"]],
-                               hovertemplate="%{customdata[0]}<br>%{x:,} views · %{customdata[1]:,} likes<extra></extra>"))
-        fig.update_layout(height=460, xaxis_title="views of the most-viewed trailer", yaxis_title=None)
-        st.plotly_chart(fig, width="stretch")
-        fig = px.scatter(yt, x="views", y="likes", size="comments", color="origin", hover_name="title", log_x=True,
-                         log_y=True, color_discrete_map={"IN": ui.ACCENT, "BD": "#9ff0b8"},
-                         labels={"views": "trailer views", "likes": "likes", "origin": "made in"})
-        fig.update_layout(height=360)
-        st.plotly_chart(fig, width="stretch")
-        st.caption(f"Live from YouTube Data API · official hoichoi channels · updated {yt_at}")
-    else:
-        st.caption(live_note("YouTube", yt_status))
-    st.subheader("Ratings and popularity · TMDB")
-    if tm is not None and len(tm):
-        t = tm.sort_values("popularity", ascending=False).copy()
-        t["cap"] = t.apply(lambda r: f"{r.rating:.1f}/10 · {int(r.votes):,} votes", axis=1)
-        ui.posters(t.head(15), caption_col="cap", score_col="popularity", grid=True)
-        fig = px.scatter(t[t["votes"] > 0], x="votes", y="rating", size="popularity", color="origin",
-                         hover_name="title", log_x=True, color_discrete_map={"IN": ui.ACCENT, "BD": "#9ff0b8"},
-                         labels={"votes": "TMDB votes", "rating": "TMDB rating", "origin": "made in"})
-        fig.update_layout(height=360)
-        st.plotly_chart(fig, width="stretch")
-        st.caption(f"Live from TMDB · updated {tm_at} · This product uses the TMDB API but is not endorsed or "
-                   "certified by TMDB.")
-    else:
-        st.caption(live_note("TMDB", tm_status))
+if live_enabled():
+    with tabs[5]:
+        yt, yt_status, yt_at = live_youtube()
+        tm, tm_status, tm_at = live_tmdb()
+        if yt is not None and len(yt):
+            st.subheader("Trailer views · YouTube")
+            y = yt.head(15).iloc[::-1]
+            fig = go.Figure(go.Bar(x=y["views"], y=y["title"], orientation="h",
+                                   marker_color=[ui.ACCENT if o == "IN" else "#9ff0b8" for o in y["origin"]],
+                                   customdata=y[["video_title", "likes"]],
+                                   hovertemplate="%{customdata[0]}<br>%{x:,} views · %{customdata[1]:,} likes<extra></extra>"))
+            fig.update_layout(height=460, xaxis_title="views of the most-viewed trailer", yaxis_title=None)
+            st.plotly_chart(fig, width="stretch")
+            fig = px.scatter(yt, x="views", y="likes", size="comments", color="origin", hover_name="title",
+                             log_x=True, log_y=True, color_discrete_map={"IN": ui.ACCENT, "BD": "#9ff0b8"},
+                             labels={"views": "trailer views", "likes": "likes", "origin": "made in"})
+            fig.update_layout(height=360)
+            st.plotly_chart(fig, width="stretch")
+            st.caption(f"Live from YouTube Data API · official hoichoi channels · updated {yt_at}")
+        elif live_note("YouTube", yt_status):
+            st.caption(live_note("YouTube", yt_status))
+        if tm is not None and len(tm):
+            st.subheader("Ratings and popularity · TMDB")
+            t = tm.sort_values("popularity", ascending=False).copy()
+            t["cap"] = t.apply(lambda r: f"{r.rating:.1f}/10 · {int(r.votes):,} votes", axis=1)
+            ui.posters(t.head(15), caption_col="cap", score_col="popularity", grid=True)
+            fig = px.scatter(t[t["votes"] > 0], x="votes", y="rating", size="popularity", color="origin",
+                             hover_name="title", log_x=True, color_discrete_map={"IN": ui.ACCENT, "BD": "#9ff0b8"},
+                             labels={"votes": "TMDB votes", "rating": "TMDB rating", "origin": "made in"})
+            fig.update_layout(height=360)
+            st.plotly_chart(fig, width="stretch")
+            st.caption(f"Live from TMDB · updated {tm_at} · This product uses the TMDB API but is not endorsed or "
+                       "certified by TMDB.")
+        elif live_note("TMDB", tm_status):
+            st.caption(live_note("TMDB", tm_status))
 footer()

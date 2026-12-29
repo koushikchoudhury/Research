@@ -137,9 +137,13 @@ def live_youtube() -> tuple[pd.DataFrame | None, str, str]:
         return None, "error", ""
 
 
+def live_enabled() -> bool:
+    """Live sections are shown only once at least one key is set; otherwise the app looks as before."""
+    return bool(os.getenv("TMDB_API_KEY") or os.getenv("YOUTUBE_API_KEY"))
+
+
 def live_note(source: str, status: str) -> str:
-    return {"no_key": f"Real {source} data coming soon.",
-            "error": f"{source} data is not available right now."}.get(status, "")
+    return {"error": f"{source} data is not available right now."}.get(status, "")
 
 
 def provider_index(providers: list[str]) -> int:

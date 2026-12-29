@@ -159,8 +159,8 @@ live by the app and cached for 6 hours:
 * **TMDB** (`src/bangla_ott/live/tmdb.py`): rating, votes, popularity, year and synopsis. Set
   `TMDB_API_KEY` (free). This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-They appear on the Overview ("Real buzz") and in Content → "Real buzz (live)". Without keys those spots
-say "Real data coming soon" and nothing is called. Trailers are matched to titles by name, so a very
+They appear on the Overview ("Real buzz") and in Content → "Real buzz (live)". Without keys these
+sections are hidden, the app looks exactly as before, and nothing is called. Trailers are matched to titles by name, so a very
 short title (e.g. "Hello") can occasionally pick up an unrelated trailer.
 
 ## GenAI: Ki dekhbo?
