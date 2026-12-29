@@ -34,12 +34,20 @@ def init():
     ensure_artifacts()
 
 
+@st.cache_resource(show_spinner=False)
+def _build_artifacts() -> bool:
+    """Runs once per server; visitors arriving meanwhile wait instead of starting a second build."""
+    if not (ARTIFACT_DIR / "summary.json").exists():
+        from bangla_ott.pipeline import run
+        run(SimConfig.small(), out=ARTIFACT_DIR, use_bpr=False)
+    return True
+
+
 def ensure_artifacts():
     if (ARTIFACT_DIR / "summary.json").exists():
         return
-    from bangla_ott.pipeline import run
     with st.spinner("প্রথমবার চালু হচ্ছে: দর্শক সিমুলেশন আর মডেল ট্রেনিং চলছে…"):
-        run(SimConfig.small(), out=ARTIFACT_DIR, use_bpr=False)
+        _build_artifacts()
 
 
 def page(title: str, subtitle: str = ""):
