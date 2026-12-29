@@ -117,13 +117,13 @@ class WatchAssistant:
 
     # -- generation --------------------------------------------------------------
     def _template(self, cands: pd.DataFrame, intent: Intent) -> str:
-        """Retrieval-only answer, always in Bengali."""
+        """Retrieval-only answer, always in Bengali: one short line per title."""
         lines = ["আপনার জন্য কয়েকটা পছন্দ:", ""]
         for r in cands.itertuples():
             fmt = f"{_bn_digits(r.n_episodes)} পর্বের সিরিজ" if r.kind == "series" else "সিনেমা"
             genres = ", ".join(GENRE_BN.get(g, g) for g in r.genres.split("|"))
             made = "বাংলাদেশ" if r.origin == "BD" else "কলকাতা"
-            lines.append(f"- **{r.title_bn}** ({fmt} · {genres} · {made}) — {r.description_bn}")
+            lines.append(f"- **{r.title_bn}** · {fmt} · {genres} · {made}")
         return "\n".join(lines)
 
     def _grounded(self, reply: str, cands: pd.DataFrame) -> bool:

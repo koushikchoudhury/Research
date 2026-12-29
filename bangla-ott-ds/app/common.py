@@ -1,4 +1,4 @@
-"""Shared loaders for the Streamlit pages."""
+"""Shared loaders and helpers for the Streamlit views."""
 from __future__ import annotations
 
 import json
@@ -15,13 +15,14 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from bangla_ott.config import ARTIFACT_DIR, SimConfig  # noqa: E402
 
-DISCLAIMER = ("Unofficial portfolio project modelled on a Bengali OTT platform (hoichoi used as the case study). "
-              "Title names come from public listings; **all viewers, plays and subscriptions are simulated** "
-              "and no figure is real hoichoi data.")
+import ui  # noqa: E402
+
+DISCLAIMER = ("অনানুষ্ঠানিক পোর্টফোলিও প্রজেক্ট, হইচই কেস স্টাডি। টাইটেলের নাম পাবলিক তালিকা থেকে; দর্শক, প্লে আর "
+              "সাবস্ক্রিপশন সবই সিমুলেটেড, হইচই-এর আসল ডেটা নয়। পোস্টারগুলো কোডে আঁকা।")
 
 
-def setup(title: str, icon: str = "📺"):
-    st.set_page_config(page_title=f"{title} · Bangla OTT DS", page_icon=icon, layout="wide")
+def init():
+    """Called once by the router (Home.py) before any view runs."""
     # Streamlit Cloud secrets -> environment (LLM keys, provider)
     try:
         for k, v in st.secrets.items():
@@ -29,15 +30,32 @@ def setup(title: str, icon: str = "📺"):
                 os.environ.setdefault(k, v)
     except Exception:
         pass
+    ui.setup_theme()
     ensure_artifacts()
+
+
+@st.cache_resource(show_spinner=False)
+def _build_artifacts() -> bool:
+    """Runs once per server; visitors arriving meanwhile wait instead of starting a second build."""
+    if not (ARTIFACT_DIR / "summary.json").exists():
+        from bangla_ott.pipeline import run
+        run(SimConfig.small(), out=ARTIFACT_DIR, use_bpr=False)
+    return True
 
 
 def ensure_artifacts():
     if (ARTIFACT_DIR / "summary.json").exists():
         return
-    from bangla_ott.pipeline import run
-    with st.spinner("First run: simulating viewers and training models (about a minute)…"):
-        run(SimConfig.small(), out=ARTIFACT_DIR, use_bpr=False)
+    with st.spinner("প্রথমবার চালু হচ্ছে: দর্শক সিমুলেশন আর মডেল ট্রেনিং চলছে…"):
+        _build_artifacts()
+
+
+def page(title: str, subtitle: str = ""):
+    ui.hero(title, subtitle)
+
+
+def footer():
+    ui.footer(DISCLAIMER)
 
 
 @st.cache_data
@@ -63,11 +81,20 @@ def model(name: str):
     return joblib.load(ARTIFACT_DIR / name)
 
 
+def with_meta(df: pd.DataFrame) -> pd.DataFrame:
+    """Add the catalogue columns posters need (genre, release day) to any table with item_id."""
+    cat = data("catalog")[["item_id", "primary_genre", "release_day", "title", "title_bn", "kind", "origin", "genres",
+                           "description_bn"]]
+    keep = [c for c in df.columns if c not in cat.columns or c == "item_id"]
+    return df[keep].merge(cat, on="item_id", how="left")
+
+
+def new_cutoff() -> int:
+    """Titles released in the last 60 simulated days get a 'নতুন' badge."""
+    return int(data("events")["day"].max()) - 60
+
+
 def provider_index(providers: list[str]) -> int:
     """Pre-select LLM_PROVIDER from secrets/env when it is usable."""
     want = os.getenv("LLM_PROVIDER", "none").lower()
     return providers.index(want) if want in providers else 0
-
-
-def title_label(cat: pd.DataFrame) -> dict[int, str]:
-    return {r.item_id: f"{r.title} · {r.title_bn}" for r in cat.itertuples()}

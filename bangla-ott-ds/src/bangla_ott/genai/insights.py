@@ -7,6 +7,7 @@ brief is returned.
 from __future__ import annotations
 
 import json
+import sys
 
 import pandas as pd
 
@@ -35,24 +36,25 @@ def facts(kpis: dict, scorecard: pd.DataFrame, acquisition: pd.DataFrame, festiv
 
 
 def template_brief(f: dict) -> str:
+    """Bengali brief built only from the computed facts (used when no LLM is set)."""
     k = f["kpis"]
     t = f["top_titles_by_hours"]
     lines = [
-        f"**Active subscribers:** {k['active_subscribers']:,} · **watch-hours (30 d):** {k['watch_hours_30d']:,.0f} "
-        f"· **hours per viewer:** {k['hours_per_viewer_30d']:.1f}",
-        f"**Monthly-plan churn per renewal:** {100 * k['monthly_plan_churn_rate']:.1f}%",
-        "**Top titles by watch-hours:** " + ", ".join(f"{x['title']} ({x['hours']:,} h)" for x in t),
-        "**Titles that pull in new subscribers:** " + ", ".join(f["top_acquisition_titles"]),
-        f"**Cross-border viewing:** Bangladesh viewers spend {f['bangladesh_viewers_bd_made_share_pct']}% of their time "
-        f"on Bangladeshi productions; Kolkata viewers {f['kolkata_viewers_bd_made_share_pct']}%.",
+        f"- **সক্রিয় গ্রাহক:** {k['active_subscribers']:,} · **৩০ দিনে দেখা:** {k['watch_hours_30d']:,.0f} ঘণ্টা "
+        f"· **দর্শক প্রতি:** {k['hours_per_viewer_30d']:.1f} ঘণ্টা",
+        f"- **মাসিক প্ল্যানে চার্ন:** প্রতি রিনিউয়ে {100 * k['monthly_plan_churn_rate']:.1f}%",
+        "- **সবচেয়ে বেশি দেখা:** " + ", ".join(f"{x['title']} ({x['hours']:,} ঘণ্টা)" for x in t[:3]),
+        "- **নতুন গ্রাহক আনছে:** " + ", ".join(f["top_acquisition_titles"]),
+        f"- **সীমান্ত পেরিয়ে দেখা:** বাংলাদেশের দর্শকের {f['bangladesh_viewers_bd_made_share_pct']}% সময় যায় "
+        f"বাংলাদেশি কনটেন্টে, কলকাতার দর্শকের {f['kolkata_viewers_bd_made_share_pct']}%।",
     ]
     if "churn_model" in f:
         c = f["churn_model"]
-        lines.append(f"**Churn model:** {c['model']} ROC-AUC {c['roc_auc']}, top-10% lift {c['lift_at_10pct']}x.")
-    return "\n\n".join(lines)
+        lines.append(f"- **চার্ন মডেল:** ROC-AUC {c['roc_auc']}, ঝুঁকির শীর্ষ ১০%-এ {c['lift_at_10pct']}× বেশি চার্ন।")
+    return "\n".join(lines)
 
 
-def brief(f: dict, llm: LLM | None = None, language: str = "English") -> tuple[str, bool]:
+def brief(f: dict, llm: LLM | None = None, language: str = "Bengali") -> tuple[str, bool]:
     llm = llm or LLM()
     if not llm.enabled:
         return template_brief(f), False
@@ -62,4 +64,5 @@ def brief(f: dict, llm: LLM | None = None, language: str = "English") -> tuple[s
     try:
         return llm.chat([{"role": "user", "content": json.dumps(f, ensure_ascii=False)}], system=system), True
     except Exception as exc:
-        return template_brief(f) + f"\n\n_(LLM unavailable: {type(exc).__name__})_", False
+        print(f"[brief] LLM not used: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+        return template_brief(f), False
