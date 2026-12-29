@@ -157,10 +157,11 @@ writes them up.
 
 ## Deploy
 
-* **Streamlit Community Cloud**: main file `bangla-ott-ds/app/Home.py`. On first load the app builds a
-  small simulation (about 10 s). Put `LLM_PROVIDER` and a key in *Secrets*; see
-  `.streamlit/secrets.toml.example`. Check Streamlit's docs on where it looks for `requirements.txt` for an
-  app in a subfolder.
+* **Streamlit Community Cloud**: on share.streamlit.io choose *Create app → Deploy a public app from
+  GitHub*, repository `koushikchoudhury/Research`, branch `main` (or `feature/bangla-ott-ds` before merging),
+  main file path `bangla-ott-ds/app/Home.py`. Dependencies are read from `app/requirements.txt` (next to the
+  entrypoint). On first load the app builds a small simulation (about 10 s). Put `LLM_PROVIDER` and a key in
+  *Advanced settings → Secrets*; see `.streamlit/secrets.toml.example`.
 * **Docker**: `docker build -t bangla-ott . && docker run -p 8501:8501 bangla-ott`
 
 ## Honest limitations
