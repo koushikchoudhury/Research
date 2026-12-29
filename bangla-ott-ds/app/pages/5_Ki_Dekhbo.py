@@ -36,7 +36,8 @@ if q := st.chat_input("কী দেখতে চান? / Ki dekhte chao? / Wha
     with st.chat_message("user"):
         st.markdown(q)
     history = [m for m in st.session_state["chat"][:-1] if m["role"] in ("user", "assistant")]
-    res = bot.answer(q, user_id=uid, history=history)
+    with st.spinner("ভাবছি…"):
+        res = bot.answer(q, user_id=uid, history=history)
     with st.chat_message("assistant"):
         st.markdown(res["reply"])
         with st.expander("Retrieved candidates"):

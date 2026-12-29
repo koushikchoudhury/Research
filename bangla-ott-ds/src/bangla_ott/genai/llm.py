@@ -29,6 +29,18 @@ def _check(r: requests.Response) -> None:
         raise LLMHTTPError(f"HTTP {r.status_code} from {r.url.split('?')[0]}: {r.text[:300]}")
 
 
+def _content(data: dict, model: str) -> str:
+    """Text of the first choice; providers may return None or a list of parts."""
+    choice = (data.get("choices") or [{}])[0]
+    content = (choice.get("message") or {}).get("content")
+    if isinstance(content, list):
+        content = "".join(p.get("text", "") for p in content if isinstance(p, dict))
+    if not content or not content.strip():
+        raise LLMHTTPError(f"empty reply from {data.get('model', model)} "
+                           f"(finish_reason={choice.get('finish_reason')})")
+    return content
+
+
 class DailyLimitReached(RuntimeError):
     """Raised when the app-wide daily LLM budget is used up."""
 
@@ -79,7 +91,7 @@ def available_providers() -> list[str]:
 
 
 class LLM:
-    def __init__(self, provider: str | None = None, model: str | None = None, timeout: int = 60):
+    def __init__(self, provider: str | None = None, model: str | None = None, timeout: int = 30):
         self.provider = (provider or os.getenv("LLM_PROVIDER", "none")).lower()
         self.model = model or os.getenv("LLM_MODEL") or DEFAULT_MODELS.get(self.provider, "")
         self.timeout = timeout
@@ -88,7 +100,7 @@ class LLM:
     def enabled(self) -> bool:
         return self.provider != "none"
 
-    def chat(self, messages: list[dict], system: str = "", temperature: float = 0.3, max_tokens: int = 600) -> str:
+    def chat(self, messages: list[dict], system: str = "", temperature: float = 0.3, max_tokens: int = 1200) -> str:
         if not self.enabled:
             raise RuntimeError("LLM provider is 'none'")
         if self.provider != "ollama":  # local models cost nothing; cap hosted ones
@@ -115,8 +127,11 @@ class LLM:
         if self.provider in KEY_ENV:
             headers["authorization"] = f"Bearer {os.environ[KEY_ENV[self.provider]]}"
         msgs = ([{"role": "system", "content": system}] if system else []) + messages
-        r = requests.post(f"{base}/chat/completions", headers=headers, timeout=self.timeout,
-                          json={"model": self.model, "messages": msgs, "temperature": temperature,
-                                "max_tokens": max_tokens})
+        body = {"model": self.model, "messages": msgs, "temperature": temperature, "max_tokens": max_tokens}
+        if self.provider == "openrouter":
+            # free "thinking" models can spend the whole budget reasoning (slow, empty reply):
+            # keep reasoning short and out of the response
+            body["reasoning"] = {"effort": "low", "exclude": True}
+        r = requests.post(f"{base}/chat/completions", headers=headers, timeout=self.timeout, json=body)
         _check(r)
-        return r.json()["choices"][0]["message"]["content"]
+        return _content(r.json(), self.model)

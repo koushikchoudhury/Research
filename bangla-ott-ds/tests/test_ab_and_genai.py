@@ -123,3 +123,28 @@ def test_openrouter_and_daily_cap(monkeypatch):
     with pytest.raises(llm_mod.DailyLimitReached):
         bot.chat([{"role": "user", "content": "c"}])
     assert urls == ["https://openrouter.ai/api/v1/chat/completions"] * 2
+
+
+def test_empty_llm_reply_falls_back(tables, monkeypatch):
+    import bangla_ott.genai.llm as llm_mod
+
+    sent = {}
+
+    class Resp:
+        ok = True
+
+        def json(self):
+            return {"model": "some/free-model", "choices": [{"message": {"content": None}, "finish_reason": "length"}]}
+
+    def fake_post(url, headers, timeout, json):
+        sent.update(json)
+        return Resp()
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setattr(llm_mod.requests, "post", fake_post)
+    data = Interactions.from_events(tables["events"], tables["users"], tables["catalog"])
+    bot = WatchAssistant(tables["catalog"], ContentKNN().fit(data), llm=LLM("openrouter"))
+    r = bot.answer("ekta BD thriller")
+    assert r["reply"].startswith("আপনার জন্য") and not r["used_llm"]
+    assert "empty reply" in r["llm_error"] and "length" in r["llm_error"]
+    assert sent["reasoning"] == {"effort": "low", "exclude": True}
