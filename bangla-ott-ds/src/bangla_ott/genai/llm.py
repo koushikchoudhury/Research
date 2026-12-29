@@ -1,10 +1,11 @@
-"""Provider switch for LLM calls: none / ollama / gemini / groq / openai / anthropic.
+"""Provider switch for LLM calls: none / ollama / openrouter / gemini / groq / openai / anthropic.
 
 Configured with environment variables (or Streamlit secrets copied into env):
 
-    LLM_PROVIDER = none | ollama | gemini | groq | openai | anthropic
+    LLM_PROVIDER = none | ollama | openrouter | gemini | groq | openai | anthropic
     LLM_MODEL    = model name (optional; sensible default per provider)
-    GEMINI_API_KEY / GROQ_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY
+    OPENROUTER_API_KEY / GEMINI_API_KEY / GROQ_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY
+    LLM_DAILY_LIMIT = max LLM calls per UTC day for the whole app (default 40), then templates
     OLLAMA_HOST  = http://localhost:11434 (default)
 
 ``none`` never calls a network service; callers fall back to templates.
@@ -12,18 +13,47 @@ Only plain ``requests`` is used, so no vendor SDK is required.
 """
 from __future__ import annotations
 
+import datetime as dt
 import os
+import threading
 
 import requests
 
+
+class DailyLimitReached(RuntimeError):
+    """Raised when the app-wide daily LLM budget is used up."""
+
+
+_usage = {"day": None, "count": 0}
+_lock = threading.Lock()
+
+
+def _take_quota() -> None:
+    """Count one call against LLM_DAILY_LIMIT (shared by every visitor of the app process)."""
+    limit = int(os.getenv("LLM_DAILY_LIMIT", "40"))
+    today = dt.datetime.now(dt.timezone.utc).date()
+    with _lock:
+        if _usage["day"] != today:
+            _usage.update(day=today, count=0)
+        if _usage["count"] >= limit:
+            raise DailyLimitReached(f"daily LLM limit of {limit} calls reached")
+        _usage["count"] += 1
+
+
+def calls_left_today() -> int:
+    limit = int(os.getenv("LLM_DAILY_LIMIT", "40"))
+    today = dt.datetime.now(dt.timezone.utc).date()
+    return limit if _usage["day"] != today else max(0, limit - _usage["count"])
+
 DEFAULT_MODELS = {
     "ollama": "qwen2.5:3b",
+    "openrouter": "openrouter/free",  # OpenRouter's router over its free models; no card needed
     "gemini": "gemini-3.8-flash",  # free tier in Google AI Studio; override with LLM_MODEL
     "groq": "llama-3.1-8b-instant",
     "openai": "gpt-4o-mini",
     "anthropic": "claude-haiku-5-5",
 }
-KEY_ENV = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", "openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+KEY_ENV = {"openrouter": "OPENROUTER_API_KEY", "gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", "openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
 
 
 def available_providers() -> list[str]:
@@ -52,6 +82,8 @@ class LLM:
     def chat(self, messages: list[dict], system: str = "", temperature: float = 0.3, max_tokens: int = 600) -> str:
         if not self.enabled:
             raise RuntimeError("LLM provider is 'none'")
+        if self.provider != "ollama":  # local models cost nothing; cap hosted ones
+            _take_quota()
         if self.provider == "anthropic":
             r = requests.post(
                 "https://api.anthropic.com/v1/messages",
@@ -62,8 +94,9 @@ class LLM:
                 timeout=self.timeout)
             r.raise_for_status()
             return "".join(b.get("text", "") for b in r.json()["content"])
-        # OpenAI-compatible chat completions: openai, gemini, groq, ollama
+        # OpenAI-compatible chat completions: openai, openrouter, gemini, groq, ollama
         base = {
+            "openrouter": "https://openrouter.ai/api/v1",
             "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
             "openai": "https://api.openai.com/v1",
             "groq": "https://api.groq.com/openai/v1",

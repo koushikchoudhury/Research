@@ -77,3 +77,31 @@ def test_gemini_uses_openai_compatible_endpoint(monkeypatch):
     assert calls["url"] == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
     assert calls["auth"] == "Bearer test-key" and calls["model"].startswith("gemini")
     assert "gemini" in llm_mod.available_providers()
+
+
+def test_openrouter_and_daily_cap(monkeypatch):
+    import pytest
+
+    import bangla_ott.genai.llm as llm_mod
+
+    urls = []
+
+    class Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"message": {"content": "ok"}}]}
+
+    monkeypatch.setattr(llm_mod.requests, "post", lambda url, **kw: urls.append(url) or Resp())
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setenv("LLM_DAILY_LIMIT", "2")
+    monkeypatch.setitem(llm_mod._usage, "day", None)
+    bot = LLM("openrouter")
+    assert bot.model == "openrouter/free"
+    assert bot.chat([{"role": "user", "content": "a"}]) == "ok"
+    assert bot.chat([{"role": "user", "content": "b"}]) == "ok"
+    assert llm_mod.calls_left_today() == 0
+    with pytest.raises(llm_mod.DailyLimitReached):
+        bot.chat([{"role": "user", "content": "c"}])
+    assert urls == ["https://openrouter.ai/api/v1/chat/completions"] * 2
