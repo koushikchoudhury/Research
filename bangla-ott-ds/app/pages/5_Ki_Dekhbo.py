@@ -27,8 +27,8 @@ for m in st.session_state["chat"]:
     with st.chat_message(m["role"]):
         st.markdown(m["content"])
 
-examples = ["আজ রাতে একটা টানটান গোয়েন্দা সিরিজ দেখতে চাই", "Bangladesh-er kono thriller bolo",
-            "Something light and funny for the family"]
+examples = ["আজ রাতে একটা টানটান গোয়েন্দা সিরিজ দেখতে চাই", "Bangladesh-er notun thriller bolo",
+            "পরিবারের সবাই মিলে দেখার মতো হাসির কিছু"]
 st.caption("Try: " + " · ".join(f"“{e}”" for e in examples))
 
 if q := st.chat_input("কী দেখতে চান? / Ki dekhte chao? / What do you feel like watching?"):
@@ -44,5 +44,7 @@ if q := st.chat_input("কী দেখতে চান? / Ki dekhte chao? / Wha
                          hide_index=True, width="stretch")
             i = res["intent"]
             st.caption(f"Parsed: genres={i.genres or '-'} · country={i.origin or '-'} · format={i.kind or '-'} · "
-                       f"language={i.language} · LLM used={res['used_llm']}")
+                       f"new={i.recent} · question language={i.language} · LLM used={res['used_llm']}")
+            if res["llm_error"]:
+                st.caption(f"LLM error (answer came from retrieval): {res['llm_error'][:200]}")
     st.session_state["chat"].append({"role": "assistant", "content": res["reply"]})

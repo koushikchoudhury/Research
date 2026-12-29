@@ -20,6 +20,15 @@ import threading
 import requests
 
 
+class LLMHTTPError(RuntimeError):
+    """Non-2xx answer from a provider, with its status code and message."""
+
+
+def _check(r: requests.Response) -> None:
+    if not r.ok:
+        raise LLMHTTPError(f"HTTP {r.status_code} from {r.url.split('?')[0]}: {r.text[:300]}")
+
+
 class DailyLimitReached(RuntimeError):
     """Raised when the app-wide daily LLM budget is used up."""
 
@@ -92,7 +101,7 @@ class LLM:
                 json={"model": self.model, "system": system, "messages": messages,
                       "max_tokens": max_tokens, "temperature": temperature},
                 timeout=self.timeout)
-            r.raise_for_status()
+            _check(r)
             return "".join(b.get("text", "") for b in r.json()["content"])
         # OpenAI-compatible chat completions: openai, openrouter, gemini, groq, ollama
         base = {
@@ -109,5 +118,5 @@ class LLM:
         r = requests.post(f"{base}/chat/completions", headers=headers, timeout=self.timeout,
                           json={"model": self.model, "messages": msgs, "temperature": temperature,
                                 "max_tokens": max_tokens})
-        r.raise_for_status()
+        _check(r)
         return r.json()["choices"][0]["message"]["content"]
