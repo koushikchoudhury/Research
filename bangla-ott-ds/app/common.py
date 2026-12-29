@@ -96,6 +96,52 @@ def new_cutoff() -> int:
     return int(data("events")["day"].max()) - 60
 
 
+# ---------------------------------------------------------------- live data --
+LIVE_TTL = 6 * 3600  # refresh public data at most every 6 hours
+
+
+def _seed_real() -> pd.DataFrame:
+    cat = data("catalog")
+    return cat[~cat["is_synthetic"]][["item_id", "title", "title_bn", "kind", "origin", "genres",
+                                       "primary_genre", "release_day", "description_bn"]]
+
+
+@st.cache_data(ttl=LIVE_TTL, show_spinner=False)
+def live_tmdb() -> tuple[pd.DataFrame | None, str, str]:
+    """(table or None, status, fetched-at). None when no key is set or the call failed."""
+    import datetime as dt
+
+    from bangla_ott.live.tmdb import fetch_tmdb
+    if not os.getenv("TMDB_API_KEY"):
+        return None, "no_key", ""
+    try:
+        df = fetch_tmdb(_seed_real()).merge(_seed_real(), on="title")
+        return df, "ok", dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    except Exception as exc:
+        print(f"[live] TMDB failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+        return None, "error", ""
+
+
+@st.cache_data(ttl=LIVE_TTL, show_spinner=False)
+def live_youtube() -> tuple[pd.DataFrame | None, str, str]:
+    import datetime as dt
+
+    from bangla_ott.live.youtube import fetch_youtube
+    if not os.getenv("YOUTUBE_API_KEY"):
+        return None, "no_key", ""
+    try:
+        df = fetch_youtube(_seed_real()).merge(_seed_real(), on="title")
+        return df, "ok", dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    except Exception as exc:
+        print(f"[live] YouTube failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+        return None, "error", ""
+
+
+def live_note(source: str, status: str) -> str:
+    return {"no_key": f"Real {source} data coming soon.",
+            "error": f"{source} data is not available right now."}.get(status, "")
+
+
 def provider_index(providers: list[str]) -> int:
     """Pre-select LLM_PROVIDER from secrets/env when it is usable."""
     want = os.getenv("LLM_PROVIDER", "none").lower()
