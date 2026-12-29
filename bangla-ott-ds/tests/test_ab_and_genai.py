@@ -175,3 +175,14 @@ def test_retry_without_reasoning_recovers(monkeypatch):
     assert LLM("openrouter").chat([{"role": "user", "content": "hi"}]) == "ঠিক আছে"
     assert bodies == [{"effort": "low", "exclude": True}, {"enabled": False}]
     assert llm_mod.calls_left_today() == 39  # the retry is not counted twice
+
+
+def test_tidy_reply():
+    from bangla_ott.genai.assistant import tidy_reply
+
+    one_line = "১. বলি (Boli) — প্রতিশোধের থ্রিলার। ২. পুরনো গান — বিপজ্জনকषড়যন্ত্রে আটকে পড়ে। ৩. কাইজার — খুনের রহস্য।"
+    out = tidy_reply(one_line)
+    assert out.count("\n- ") + out.startswith("- ") == 3
+    assert "ষড়যন্ত্রে" in out and "ष" not in out
+    assert "।" in out and "\u09e4" not in out  # the shared danda is left alone
+    assert tidy_reply("- ক\n- খ") == "- ক\n- খ"  # already a list: unchanged
