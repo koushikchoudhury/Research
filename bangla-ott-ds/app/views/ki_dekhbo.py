@@ -49,7 +49,16 @@ if q:
     msg = {"role": "assistant", "content": res["reply"], "items": res["candidates"]["item_id"].tolist()}
     st.session_state["chat"].append(msg)
     show(msg)
-    with st.expander("ভেতরের খবর"):
+    with st.expander("সার্চে পাওয়া সব টাইটেল"):
+        c = res["candidates"]
+        st.dataframe(pd.DataFrame({
+            "টাইটেল": c["title_bn"],
+            "ইংরেজি নাম": c["title"],
+            "ধরন": c["kind"].map({"series": "সিরিজ", "film": "সিনেমা"}),
+            "দেশ": c["origin"].map({"BD": "বাংলাদেশ", "IN": "কলকাতা"}),
+            "জনরা": c["genres"].map(lambda g: ", ".join(ui.GENRE_BN.get(x, x) for x in g.split("|"))),
+            "মিল": c["match_score"],
+        }), hide_index=True, width="stretch")
         i = res["intent"]
         st.caption(f"জনরা: {', '.join(ui.GENRE_BN.get(g, g) for g in i.genres) or '-'} · দেশ: {i.origin or '-'} · "
                    f"ধরন: {i.kind or '-'} · নতুন: {i.recent} · LLM: {res['used_llm']}")
