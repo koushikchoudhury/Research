@@ -10,6 +10,7 @@ template answer. With ``LLM_PROVIDER=none`` the template answer is used.
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass
 
 import numpy as np
@@ -35,10 +36,18 @@ GENRE_KEYWORDS: dict[str, list[str]] = {
     "kids": ["ছোটদের", "chotoder", "kids", "children", "baccha", "বাচ্চা"],
     "historical": ["ইতিহাস", "itihas", "historical", "history", "1971", "একাত্তর"],
 }
-ORIGIN_KEYWORDS = {"BD": ["bangladesh", "বাংলাদেশ", "dhaka", "ঢাকা", "bd"],
+ORIGIN_KEYWORDS = {"BD": ["bangladesh", "বাংলাদেশ", "bangladeshi", "dhaka", "ঢাকা", "bd"],
                    "IN": ["kolkata", "কলকাতা", "west bengal", "পশ্চিমবঙ্গ"]}
+RECENT_KEYWORDS = ["notun", "নতুন", "new", "latest", "recent", "sobcheye notun", "শেষ"]
 KIND_KEYWORDS = {"series": ["series", "সিরিজ", "web series", "season", "binge"],
                  "film": ["film", "movie", "সিনেমা", "ছবি", "cinema", "chobi", "chhobi"]}
+
+
+GENRE_BN = {
+    "detective": "গোয়েন্দা", "mystery": "রহস্য", "thriller": "থ্রিলার", "crime": "অপরাধ", "horror": "ভৌতিক",
+    "comedy": "কমেডি", "romance": "প্রেম", "drama": "ড্রামা", "family": "পারিবারিক", "adventure": "অভিযান",
+    "musical": "গানের", "literary_adaptation": "সাহিত্য অবলম্বনে", "kids": "ছোটদের", "historical": "ঐতিহাসিক",
+}
 
 
 @dataclass
@@ -46,13 +55,15 @@ class Intent:
     genres: list[str]
     origin: str | None
     kind: str | None
-    language: str  # "bn" (Bengali script), "bn_roman", "en"
+    language: str  # language of the *question*: "bn" (Bengali script), "bn_roman", "en"
+    recent: bool = False
 
 
 def detect_language(text: str) -> str:
     if is_bengali(text):
         return "bn"
-    roman_markers = ["ki", "kichu", "dekhbo", "bolo", "chai", "valo", "bhalo", "ekta", "kono", "dekhte", "amar", "ache"]
+    roman_markers = ["ki", "kichu", "dekhbo", "bolo", "chai", "valo", "bhalo", "ekta", "kono", "dekhte", "amar",
+                     "ache", "notun", "dao", "din", "golpo", "bhoot", "goyenda", "hasi", "prem"]
     words = set(re.findall(r"[a-z]+", text.lower()))
     return "bn_roman" if len(words & set(roman_markers)) >= 1 else "en"
 
@@ -65,7 +76,8 @@ def parse_intent(text: str) -> Intent:
 
     origin = next((o for o, kws in ORIGIN_KEYWORDS.items() if any(has(k) for k in kws)), None)
     kind = next((k for k, kws in KIND_KEYWORDS.items() if any(w in t for w in kws)), None)
-    return Intent(genres, origin, kind, detect_language(text))
+    recent = any(has(k) for k in RECENT_KEYWORDS)
+    return Intent(genres, origin, kind, detect_language(text), recent)
 
 
 class WatchAssistant:
@@ -95,6 +107,8 @@ class WatchAssistant:
             score[self.cat["origin"].to_numpy() != intent.origin] -= 1.0
         if intent.kind:
             score[self.cat["kind"].to_numpy() != intent.kind] -= 1.0
+        if intent.recent:  # "notun" -> favour the latest releases
+            score += 0.4 * _rank01(self.cat["release_day"].to_numpy())
         top = np.argsort(-score)[:k]
         out = self.cat.iloc[top][["item_id", "title", "title_bn", "kind", "origin", "genres",
                                   "description_bn", "description_en", "n_episodes"]].copy()
@@ -103,21 +117,13 @@ class WatchAssistant:
 
     # -- generation --------------------------------------------------------------
     def _template(self, cands: pd.DataFrame, intent: Intent) -> str:
-        if intent.language == "bn":
-            lines = ["আপনার জন্য কয়েকটা পছন্দ:"]
-            for r in cands.itertuples():
-                fmt = f"{_bn_digits(r.n_episodes)} পর্বের সিরিজ" if r.kind == "series" else "সিনেমা"
-                lines.append(f"• **{r.title_bn}** ({fmt}) — {r.description_bn}")
-        elif intent.language == "bn_roman":
-            lines = ["Tomar jonno kichu suggestion:"]
-            for r in cands.itertuples():
-                fmt = f"{r.n_episodes} episode-er series" if r.kind == "series" else "film"
-                lines.append(f"• **{r.title}** ({fmt}, {r.genres.replace('|', ', ')}) — {r.description_en}")
-        else:
-            lines = ["Here are a few picks for you:"]
-            for r in cands.itertuples():
-                fmt = f"{r.n_episodes}-episode series" if r.kind == "series" else "film"
-                lines.append(f"• **{r.title}** ({fmt}, {r.genres.replace('|', ', ')}) — {r.description_en}")
+        """Retrieval-only answer, always in Bengali."""
+        lines = ["আপনার জন্য কয়েকটা পছন্দ:", ""]
+        for r in cands.itertuples():
+            fmt = f"{_bn_digits(r.n_episodes)} পর্বের সিরিজ" if r.kind == "series" else "সিনেমা"
+            genres = ", ".join(GENRE_BN.get(g, g) for g in r.genres.split("|"))
+            made = "বাংলাদেশ" if r.origin == "BD" else "কলকাতা"
+            lines.append(f"- **{r.title_bn}** ({fmt} · {genres} · {made}) — {r.description_bn}")
         return "\n".join(lines)
 
     def _grounded(self, reply: str, cands: pd.DataFrame) -> bool:
@@ -129,25 +135,30 @@ class WatchAssistant:
     def answer(self, message: str, user_id: int | None = None, history: list[dict] | None = None,
                k: int = 5) -> dict:
         cands, intent = self.retrieve(message, user_id, k)
-        reply, used_llm = self._template(cands, intent), False
+        reply, used_llm, llm_error = self._template(cands, intent), False, None
         if self.llm.enabled:
-            lang = {"bn": "Bengali (Bangla script)", "bn_roman": "romanised Bengali (Bangla in English letters)",
-                    "en": "English"}[intent.language]
+            lang = "Bengali (Bangla script), whatever language the user writes in"
             listing = "\n".join(
-                f"- {r.title} / {r.title_bn} | {r.kind} | made in {'Bangladesh' if r.origin == 'BD' else 'India'} | "
+                f"- {r.title_bn} ({r.title}) | {r.kind} | made in {'Bangladesh' if r.origin == 'BD' else 'India'} | "
                 f"genres: {r.genres} | {r.description_en}" for r in cands.itertuples())
             system = ("You are a friendly recommendation assistant for a Bengali streaming service. "
                       "Recommend ONLY titles from the CANDIDATES list, never any other title. "
                       "Pick the 3 best for the request, one short line each on why. "
+                      "Write each title in Bengali script exactly as given in the list. "
                       f"Reply in {lang}. Be concise and warm.")
             msgs = list(history or [])[-6:] + [{"role": "user", "content": f"{message}\n\nCANDIDATES:\n{listing}"}]
             try:
                 out = self.llm.chat(msgs, system=system)
                 if self._grounded(out, cands):
                     reply, used_llm = out, True
-            except Exception as exc:  # network / quota errors -> template
-                reply += f"\n\n_(LLM unavailable: {type(exc).__name__}; showing retrieval results)_"
-        return {"reply": reply, "candidates": cands, "intent": intent, "used_llm": used_llm}
+                else:
+                    llm_error = "reply named titles outside the candidates"
+            except Exception as exc:  # network / quota errors -> template answer, details only in the log
+                llm_error = f"{type(exc).__name__}: {exc}"
+            if llm_error:
+                print(f"[ki-dekhbo] LLM not used ({self.llm.provider}/{self.llm.model}): {llm_error}",
+                      file=sys.stderr, flush=True)
+        return {"reply": reply, "candidates": cands, "intent": intent, "used_llm": used_llm, "llm_error": llm_error}
 
 
 def _bn_digits(n: int) -> str:

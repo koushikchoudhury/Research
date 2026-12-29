@@ -52,6 +52,26 @@ def test_assistant_template_is_grounded(tables):
     assert not res["used_llm"]
     assert all(t in res["reply"] for t in res["candidates"]["title_bn"])
     assert (res["candidates"]["kind"] == "series").all()
+    # always answers in Bengali, one markdown list item per title, even for a Banglish / English question
+    for q in ["notun bd thriller", "something funny for the family"]:
+        r = bot.answer(q)
+        assert r["reply"].startswith("আপনার জন্য") and r["reply"].count("\n- ") == len(r["candidates"])
+    assert parse_intent("notun bd thriller").recent and parse_intent("notun bd thriller").origin == "BD"
+
+
+def test_llm_failure_is_logged_not_shown(tables, capsys, monkeypatch):
+    import bangla_ott.genai.llm as llm_mod
+
+    class Bad:
+        ok, status_code, url, text = False, 401, "https://openrouter.ai/api/v1/chat/completions", "No auth"
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setattr(llm_mod.requests, "post", lambda *a, **kw: Bad())
+    data = Interactions.from_events(tables["events"], tables["users"], tables["catalog"])
+    bot = WatchAssistant(tables["catalog"], ContentKNN().fit(data), llm=LLM("openrouter"))
+    r = bot.answer("bd thriller")
+    assert "LLM" not in r["reply"] and "HTTP 401" in r["llm_error"]
+    assert "HTTP 401" in capsys.readouterr().err
 
 
 def test_gemini_uses_openai_compatible_endpoint(monkeypatch):
@@ -60,8 +80,7 @@ def test_gemini_uses_openai_compatible_endpoint(monkeypatch):
     calls = {}
 
     class Resp:
-        def raise_for_status(self):
-            pass
+        ok = True
 
         def json(self):
             return {"choices": [{"message": {"content": "ok"}}]}
@@ -87,8 +106,7 @@ def test_openrouter_and_daily_cap(monkeypatch):
     urls = []
 
     class Resp:
-        def raise_for_status(self):
-            pass
+        ok = True
 
         def json(self):
             return {"choices": [{"message": {"content": "ok"}}]}
