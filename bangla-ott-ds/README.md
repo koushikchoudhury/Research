@@ -127,7 +127,7 @@ bangla-ott-ds/
 │   ├── genai/     llm.py (provider switch) · assistant.py (Ki dekhbo?) · insights.py (weekly brief)
 │   └── pipeline.py
 ├── scripts/   run_pipeline.py · download_movielens.py · fetch_tmdb.py
-├── app/       Home.py + pages/ (Recommendations, Churn, Content analytics, A/B lab, Ki dekhbo?)
+├── app/       Home.py (navigation) · views/ (6 pages, Bengali UI) · ui.py (theme, generated posters, icons)
 ├── tests/     22 pytest tests
 └── Dockerfile
 ```
@@ -140,6 +140,13 @@ bangla-ott-ds/
   the same recommenders on it. That validates the code on real people, though in a different domain.
 * **Platform data**: anything shaped like `events` (`user_id, item_id, ts, day, minutes, completed`),
   `subscriptions` and `catalog` runs through `pipeline.run` unchanged.
+
+## The app
+
+A Bengali-first, mostly visual Streamlit app: KPI cards with line icons, Plotly charts instead of tables,
+and a poster card for every title. The posters are original SVG artwork generated in `app/ui.py` from
+each title's genre (colour palette and an abstract motif) and its Bengali name; no real poster or logo is
+used. Hovering a poster shows its Bengali synopsis.
 
 ## GenAI: Ki dekhbo?
 
