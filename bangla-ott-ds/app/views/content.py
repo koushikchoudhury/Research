@@ -6,88 +6,84 @@ from common import data, footer, model, new_cutoff, page, table, with_meta
 
 import ui
 
-FEST_BN = {"Durga Puja": "দুর্গাপূজা", "Pre-Puja releases": "পুজোর রিলিজ", "Kali Puja / Diwali": "কালীপূজা",
-           "Winter holidays": "শীতের ছুটি", "Eid al-Fitr": "ঈদুল ফিতর", "Pohela Boishakh": "পয়লা বৈশাখ",
-           "Eid al-Adha": "ঈদুল আজহা"}
-DAY_BN = {"Mon": "সোম", "Tue": "মঙ্গল", "Wed": "বুধ", "Thu": "বৃহঃ", "Fri": "শুক্র", "Sat": "শনি", "Sun": "রবি"}
+GENRE = {k: ui.GENRE_EN.get(k, k) for k in ui.PALETTE}
 
-page("কনটেন্ট অ্যানালিটিক্স", "কোন গল্প চলছে, কোনটা গ্রাহক আনছে, কখন মানুষ দেখে")
+page("Content analytics", "What people watch, what brings them in, and when they watch")
 
-t1, t2, t3, t4, t5 = st.tabs(["টাইটেল", "নতুন গ্রাহক", "ট্রেন্ড ও উৎসব", "কখন দেখে", "কনটেন্ট ম্যাপ"])
+t1, t2, t3, t4, t5 = st.tabs(["Titles", "Acquisition & retention", "Trends & festivals", "When people watch", "Content map"])
 
 with t1:
     sc = with_meta(table("content_scorecard.parquet"))
     f1, f2 = st.columns(2)
-    origin = f1.segmented_control("দেশ", ["IN", "BD"], selection_mode="multi", default=["IN", "BD"],
-                                  format_func={"IN": "কলকাতা", "BD": "বাংলাদেশ"}.get)
-    kind = f2.segmented_control("ধরন", ["series", "film"], selection_mode="multi", default=["series", "film"],
-                                format_func={"series": "সিরিজ", "film": "সিনেমা"}.get)
+    origin = f1.segmented_control("Made in", ["IN", "BD"], selection_mode="multi", default=["IN", "BD"],
+                                  format_func={"IN": "Kolkata", "BD": "Bangladesh"}.get)
+    kind = f2.segmented_control("Format", ["series", "film"], selection_mode="multi", default=["series", "film"],
+                                format_func={"series": "Series", "film": "Film"}.get)
     f = sc[sc["origin"].isin(origin or ["IN", "BD"]) & sc["kind"].isin(kind or ["series", "film"])].head(15)
-    f["cap"] = f["hours"].map(lambda h: f"{h:,.0f} ঘণ্টা")
+    f["cap"] = f["hours"].map(lambda h: f"{h:,.0f} hours")
     ui.posters(f, caption_col="cap", score_col="hours", grid=True, new_after_day=new_cutoff())
-    st.subheader("শুরু বনাম শেষ")
+    st.subheader("Hook vs pay-off")
     s = sc[sc["kind"] == "series"]
-    fig = px.scatter(s, x="ep1_completion", y="finish_rate", size="viewers", color="origin", hover_name="title_bn",
+    fig = px.scatter(s, x="ep1_completion", y="finish_rate", size="viewers", color="origin", hover_name="title",
                      color_discrete_map={"IN": "#5fc4ff", "BD": "#9ff0b8"},
-                     labels={"ep1_completion": "প্রথম পর্ব শেষ করেছেন", "finish_rate": "পুরো সিরিজ শেষ করেছেন"})
+                     labels={"ep1_completion": "finished episode 1", "finish_rate": "finished the series", "origin": "made in"})
     fig.update_layout(height=380, legend_title=None, xaxis_tickformat=".0%", yaxis_tickformat=".0%")
     st.plotly_chart(fig, width="stretch")
 
 with t2:
-    st.subheader("যে টাইটেল দিয়ে নতুন গ্রাহক শুরু করেন")
+    st.subheader("First title watched by new subscribers")
     acq = with_meta(table("content_acquisition.parquet").head(10))
-    acq["cap"] = acq["new_subscribers_first_title"].map(lambda n: f"{n} নতুন গ্রাহক")
+    acq["cap"] = acq["new_subscribers_first_title"].map(lambda n: f"{n} new subscribers")
     ui.posters(acq, caption_col="cap", score_col="new_subscribers_first_title")
-    st.subheader("দর্শকরা কি বেশি রিনিউ করেন?")
+    st.subheader("Do a title's viewers renew more?")
     rl = table("content_retention_lift.parquet")
     both = pd.concat([rl.head(8), rl.tail(8)]).merge(data("catalog")[["item_id", "title_bn"]], on="item_id")
     both = both.sort_values("lift_pp")
     fig = go.Figure(go.Bar(x=both["lift_pp"], y=both["title_bn"], orientation="h",
                            marker_color=[ui.ACCENT if v < 0 else "#9ff0b8" for v in both["lift_pp"]]))
-    fig.update_layout(height=460, xaxis_title="রিনিউ হার, একই ধরনের দর্শকের তুলনায় (পয়েন্ট)", yaxis_title=None)
+    fig.update_layout(height=460, xaxis_title="renewal rate vs similar viewers (points)", yaxis_title=None)
     st.plotly_chart(fig, width="stretch")
 
 with t3:
     gt = table("content_genre_trends.parquet")
-    reg = st.segmented_control("অঞ্চল", sorted(gt["region"].unique()), default="kolkata", format_func=ui.REGION_BN.get)
+    reg = st.segmented_control("Region", sorted(gt["region"].unique()), default="kolkata", format_func=ui.REGION_EN.get)
     g = gt[gt["region"] == (reg or "kolkata")].copy()
-    g["genre_bn"] = g["primary_genre"].map(ui.GENRE_BN)
+    g["genre_bn"] = g["primary_genre"].map(GENRE)
     fig = px.area(g, x="period", y="share", color="genre_bn",
-                  color_discrete_map={ui.GENRE_BN[k]: v[2] for k, v in ui.PALETTE.items()})
+                  color_discrete_map={GENRE[k]: v[2] for k, v in ui.PALETTE.items()})
     fig.update_layout(height=360, legend_title=None, yaxis_tickformat=".0%", xaxis_title=None, yaxis_title=None)
     st.plotly_chart(fig, width="stretch")
     fe = table("content_festival.parquet")
     fe = fe[fe["festival"] != "Pre-Puja releases"].copy()
-    fe["fest_bn"] = fe["festival"].map(FEST_BN)
-    fe["region_bn"] = fe["region"].map(ui.REGION_BN)
+    fe["fest_bn"] = fe["festival"]
+    fe["region_bn"] = fe["region"].map(ui.REGION_EN)
     fig = px.bar(fe, x="fest_bn", y="minutes_per_day_change_pct", color="region_bn", barmode="group")
-    fig.update_layout(height=340, legend_title=None, xaxis_title=None, yaxis_title="দেখা কমল / বাড়ল", yaxis_ticksuffix="%")
+    fig.update_layout(height=340, legend_title=None, xaxis_title=None, yaxis_title="daily watch-time change", yaxis_ticksuffix="%")
     st.plotly_chart(fig, width="stretch")
 
 with t4:
     hm = table("content_daypart.parquet").set_index("weekday")
-    hm.index = hm.index.map(DAY_BN)
     fig = px.imshow(hm, aspect="auto", color_continuous_scale=["#14141a", "#5a0a12", ui.ACCENT, "#ffc078"],
-                    labels={"x": "ঘণ্টা", "y": "", "color": "%"})
+                    labels={"x": "hour", "y": "", "color": "%"})
     fig.update_layout(height=380, coloraxis_showscale=False)
     st.plotly_chart(fig, width="stretch")
     rd = table("content_release_decay.parquet")
-    rd["kind_bn"] = rd["kind"].map({"series": "সিরিজ", "film": "সিনেমা"})
+    rd["kind_bn"] = rd["kind"].map({"series": "Series", "film": "Film"})
     fig = px.line(rd, x="since", y="avg_daily_viewers", color="kind_bn",
                   color_discrete_sequence=[ui.ACCENT, "#5fc4ff"])
-    fig.update_layout(height=300, legend_title=None, xaxis_title="রিলিজের পর দিন", yaxis_title="রোজের দর্শক")
+    fig.update_layout(height=300, legend_title=None, xaxis_title="days since release", yaxis_title="daily viewers")
     st.plotly_chart(fig, width="stretch")
 
 with t5:
     cm = table("content_map.parquet")
-    cm["genre_bn"] = cm["primary_genre"].map(ui.GENRE_BN)
-    fig = px.scatter(cm, x="x", y="y", color="genre_bn", hover_name="title_bn", symbol="origin",
-                     color_discrete_map={ui.GENRE_BN[k]: v[2] for k, v in ui.PALETTE.items()})
+    cm["genre_bn"] = cm["primary_genre"].map(GENRE)
+    fig = px.scatter(cm, x="x", y="y", color="genre_bn", hover_name="title", symbol="origin",
+                     color_discrete_map={GENRE[k]: v[2] for k, v in ui.PALETTE.items()})
     fig.update_traces(marker=dict(size=9, opacity=.85))
     fig.update_layout(height=460, legend_title=None, xaxis=dict(visible=False), yaxis=dict(visible=False))
     st.plotly_chart(fig, width="stretch")
-    q = st.text_input("খোঁজো", "পুরনো বাড়িতে ভূতের গল্প", label_visibility="collapsed",
-                      placeholder="বাংলা, Banglish বা English-এ লেখো")
+    q = st.text_input("Search", "পুরনো বাড়িতে ভূতের গল্প", label_visibility="collapsed",
+                      placeholder="Search in Bangla, Banglish or English")
     content = model("recsys_hybrid.joblib").components["content"]
     top, sims = content.embedder.search(q, content.item_vecs, k=10)
     ui.posters(with_meta(pd.DataFrame({"item_id": top, "sim": sims})), score_col="sim")

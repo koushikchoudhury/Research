@@ -35,8 +35,10 @@ def facts(kpis: dict, scorecard: pd.DataFrame, acquisition: pd.DataFrame, festiv
     return f
 
 
-def template_brief(f: dict) -> str:
-    """Bengali brief built only from the computed facts (used when no LLM is set)."""
+def template_brief(f: dict, language: str = "English") -> str:
+    """Brief built only from the computed facts (used when no LLM is set)."""
+    if language != "Bengali":
+        return _template_en(f)
     k = f["kpis"]
     t = f["top_titles_by_hours"]
     lines = [
@@ -54,10 +56,28 @@ def template_brief(f: dict) -> str:
     return "\n".join(lines)
 
 
-def brief(f: dict, llm: LLM | None = None, language: str = "Bengali") -> tuple[str, bool]:
+def _template_en(f: dict) -> str:
+    k = f["kpis"]
+    t = f["top_titles_by_hours"]
+    lines = [
+        f"- **Active subscribers:** {k['active_subscribers']:,} · **watch-hours (30 d):** {k['watch_hours_30d']:,.0f} "
+        f"· **hours per viewer:** {k['hours_per_viewer_30d']:.1f}",
+        f"- **Monthly-plan churn per renewal:** {100 * k['monthly_plan_churn_rate']:.1f}%",
+        "- **Most watched:** " + ", ".join(f"{x['title']} ({x['hours']:,} h)" for x in t[:3]),
+        "- **Bringing in new subscribers:** " + ", ".join(f["top_acquisition_titles"]),
+        f"- **Cross-border viewing:** Bangladesh viewers spend {f['bangladesh_viewers_bd_made_share_pct']}% of their "
+        f"time on Bangladeshi titles; Kolkata viewers {f['kolkata_viewers_bd_made_share_pct']}%.",
+    ]
+    if "churn_model" in f:
+        c = f["churn_model"]
+        lines.append(f"- **Churn model:** ROC-AUC {c['roc_auc']}, {c['lift_at_10pct']}× churn in the riskiest 10%.")
+    return "\n".join(lines)
+
+
+def brief(f: dict, llm: LLM | None = None, language: str = "English") -> tuple[str, bool]:
     llm = llm or LLM()
     if not llm.enabled:
-        return template_brief(f), False
+        return template_brief(f, language), False
     system = ("You write a weekly brief for the content and growth team of a Bengali streaming service. "
               "Use ONLY the numbers in the JSON facts; do not invent or compute new numbers. "
               f"Write 5-7 short bullet points in {language}, then one line 'Suggested next step:'.")
@@ -65,4 +85,4 @@ def brief(f: dict, llm: LLM | None = None, language: str = "Bengali") -> tuple[s
         return llm.chat([{"role": "user", "content": json.dumps(f, ensure_ascii=False)}], system=system), True
     except Exception as exc:
         print(f"[brief] LLM not used: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
-        return template_brief(f), False
+        return template_brief(f, language), False

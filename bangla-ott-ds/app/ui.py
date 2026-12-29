@@ -14,7 +14,7 @@ import plotly.io as pio
 import streamlit as st
 
 ACCENT = "#e50914"
-FONT = "'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif"
+FONT = "'Inter', 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif"
 
 # genre -> (gradient top, gradient bottom, motif colour)
 PALETTE = {
@@ -33,6 +33,9 @@ PALETTE = {
     "kids": ("#1478b8", "#06263b", "#ffe680"),
     "historical": ("#5c5a2a", "#1a190a", "#e6dc9a"),
 }
+REGION_EN = {"kolkata": "Kolkata", "rest_of_wb": "Rest of West Bengal", "bangladesh": "Bangladesh",
+             "rest_of_india": "Rest of India", "diaspora": "Diaspora"}
+GENRE_EN = {"literary_adaptation": "literary adaptation"}
 PLAN_BN = {"monthly": "মাসিক প্ল্যান", "quarterly": "ত্রৈমাসিক প্ল্যান", "annual": "বার্ষিক প্ল্যান"}
 GENRE_BN = {
     "detective": "গোয়েন্দা", "mystery": "রহস্য", "thriller": "থ্রিলার", "crime": "অপরাধ", "horror": "ভৌতিক",
@@ -44,7 +47,7 @@ REGION_BN = {"kolkata": "কলকাতা", "rest_of_wb": "বাকি পশ
 
 CSS = f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Noto+Sans+Bengali:wght@400;600;800&display=swap');
 html, body, [class*="css"], .stMarkdown, .stCaption, h1, h2, h3 {{ font-family: {FONT}; }}
 .block-container {{ padding-top: 2.2rem; max-width: 1300px; }}
 h1 {{ font-weight: 800; letter-spacing: -0.5px; }}
