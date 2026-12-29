@@ -1,0 +1,5 @@
+artifacts/
+data/generated/
+.venv/
+__pycache__/
+.streamlit/secrets.toml

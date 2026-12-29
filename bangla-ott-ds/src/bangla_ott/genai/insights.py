@@ -1,0 +1,65 @@
+"""Turn analytics tables into a short weekly brief for the content team.
+
+The numbers are computed in pandas; the LLM (optional) only rewrites them as
+prose and is told not to add numbers of its own. Without an LLM a template
+brief is returned.
+"""
+from __future__ import annotations
+
+import json
+
+import pandas as pd
+
+from .llm import LLM
+
+
+def facts(kpis: dict, scorecard: pd.DataFrame, acquisition: pd.DataFrame, festival: pd.DataFrame,
+          cross_border: pd.DataFrame, churn_metrics: pd.DataFrame | None = None) -> dict:
+    top = scorecard.head(5)
+    fest = festival.groupby("festival")["minutes_per_day_change_pct"].agg(["min", "max"]).round(1)
+    f = {
+        "kpis": {k: round(v, 3) if isinstance(v, float) else v for k, v in kpis.items()},
+        "top_titles_by_hours": [{"title": r.title, "origin": r.origin, "hours": round(r.hours),
+                                 "finish_rate": None if pd.isna(r.finish_rate) else round(r.finish_rate, 2)}
+                                for r in top.itertuples()],
+        "top_acquisition_titles": acquisition.head(3)["title"].tolist(),
+        "festival_minutes_change_pct_range": {k: [v["min"], v["max"]] for k, v in fest.iterrows()},
+        "bangladesh_viewers_bd_made_share_pct": float(cross_border.loc["bangladesh", "bangladesh_made_%"]),
+        "kolkata_viewers_bd_made_share_pct": float(cross_border.loc["kolkata", "bangladesh_made_%"]),
+    }
+    if churn_metrics is not None:
+        best = churn_metrics.sort_values("roc_auc", ascending=False).iloc[0]
+        f["churn_model"] = {"model": best["model"], "roc_auc": round(best["roc_auc"], 3),
+                            "lift_at_10pct": round(best["lift@10%"], 2)}
+    return f
+
+
+def template_brief(f: dict) -> str:
+    k = f["kpis"]
+    t = f["top_titles_by_hours"]
+    lines = [
+        f"**Active subscribers:** {k['active_subscribers']:,} · **watch-hours (30 d):** {k['watch_hours_30d']:,.0f} "
+        f"· **hours per viewer:** {k['hours_per_viewer_30d']:.1f}",
+        f"**Monthly-plan churn per renewal:** {100 * k['monthly_plan_churn_rate']:.1f}%",
+        "**Top titles by watch-hours:** " + ", ".join(f"{x['title']} ({x['hours']:,} h)" for x in t),
+        "**Titles that pull in new subscribers:** " + ", ".join(f["top_acquisition_titles"]),
+        f"**Cross-border viewing:** Bangladesh viewers spend {f['bangladesh_viewers_bd_made_share_pct']}% of their time "
+        f"on Bangladeshi productions; Kolkata viewers {f['kolkata_viewers_bd_made_share_pct']}%.",
+    ]
+    if "churn_model" in f:
+        c = f["churn_model"]
+        lines.append(f"**Churn model:** {c['model']} ROC-AUC {c['roc_auc']}, top-10% lift {c['lift_at_10pct']}x.")
+    return "\n\n".join(lines)
+
+
+def brief(f: dict, llm: LLM | None = None, language: str = "English") -> tuple[str, bool]:
+    llm = llm or LLM()
+    if not llm.enabled:
+        return template_brief(f), False
+    system = ("You write a weekly brief for the content and growth team of a Bengali streaming service. "
+              "Use ONLY the numbers in the JSON facts; do not invent or compute new numbers. "
+              f"Write 5-7 short bullet points in {language}, then one line 'Suggested next step:'.")
+    try:
+        return llm.chat([{"role": "user", "content": json.dumps(f, ensure_ascii=False)}], system=system), True
+    except Exception as exc:
+        return template_brief(f) + f"\n\n_(LLM unavailable: {type(exc).__name__})_", False

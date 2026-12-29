@@ -1,0 +1,45 @@
+import streamlit as st
+from common import DISCLAIMER, data, model, setup
+
+from bangla_ott.genai.assistant import WatchAssistant
+from bangla_ott.genai.llm import LLM, available_providers
+
+setup("Ki dekhbo?", "💬")
+st.title("💬 কী দেখব? · Ki dekhbo?")
+st.caption(DISCLAIMER)
+
+with st.sidebar:
+    prov = st.selectbox("LLM", available_providers(), help="'none' answers from retrieval only. "
+                        "Set GROQ_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY or run Ollama to enable others.")
+    personal = st.toggle("Personalise for a viewer", value=False)
+    uid = st.number_input("Viewer id", 0, int(data("users")["user_id"].max()), 0) if personal else None
+    if st.button("Clear chat"):
+        st.session_state["chat"] = []
+
+hyb = model("recsys_hybrid.joblib")
+bot = WatchAssistant(data("catalog"), hyb.components["content"], hyb, LLM(prov))
+
+st.session_state.setdefault("chat", [])
+for m in st.session_state["chat"]:
+    with st.chat_message(m["role"]):
+        st.markdown(m["content"])
+
+examples = ["আজ রাতে একটা টানটান গোয়েন্দা সিরিজ দেখতে চাই", "Bangladesh-er kono thriller bolo",
+            "Something light and funny for the family"]
+st.caption("Try: " + " · ".join(f"“{e}”" for e in examples))
+
+if q := st.chat_input("কী দেখতে চান? / Ki dekhte chao? / What do you feel like watching?"):
+    st.session_state["chat"].append({"role": "user", "content": q})
+    with st.chat_message("user"):
+        st.markdown(q)
+    history = [m for m in st.session_state["chat"][:-1] if m["role"] in ("user", "assistant")]
+    res = bot.answer(q, user_id=uid, history=history)
+    with st.chat_message("assistant"):
+        st.markdown(res["reply"])
+        with st.expander("Retrieved candidates"):
+            st.dataframe(res["candidates"][["title", "title_bn", "kind", "origin", "genres", "match_score"]],
+                         hide_index=True, width="stretch")
+            i = res["intent"]
+            st.caption(f"Parsed: genres={i.genres or '-'} · country={i.origin or '-'} · format={i.kind or '-'} · "
+                       f"language={i.language} · LLM used={res['used_llm']}")
+    st.session_state["chat"].append({"role": "assistant", "content": res["reply"]})
