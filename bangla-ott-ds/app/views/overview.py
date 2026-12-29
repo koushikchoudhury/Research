@@ -7,7 +7,7 @@ import ui
 from bangla_ott.data.calendar import festival_frame
 from bangla_ott.genai.insights import brief, facts
 from bangla_ott.genai.llm import LLM, available_providers
-from common import provider_index
+from common import live_enabled, live_note, live_tmdb, live_youtube, provider_index
 
 
 page("Bangla OTT Data Science", "Recommendations, churn and content analytics for a hoichoi-style streaming platform")
@@ -25,6 +25,28 @@ st.subheader("Most watched right now")
 top = with_meta(table("content_scorecard.parquet").head(12))
 top["cap"] = top["hours"].map(lambda h: f"{h:,.0f} hours")
 ui.posters(top, caption_col="cap", score_col="hours", new_after_day=new_cutoff())
+
+if live_enabled():  # hidden until a TMDB or YouTube key is set
+    st.subheader("Real buzz (live)")
+    tm, tm_status, tm_at = live_tmdb()
+    yt, yt_status, yt_at = live_youtube()
+    if yt is not None and len(yt):
+        st.markdown("**Most trailer views** · live from YouTube")
+        y = yt.head(10).copy()
+        y["cap"] = y["views"].map(lambda v: f"{v / 1e6:.1f}M views" if v >= 1e6 else f"{v / 1e3:,.0f}k views")
+        ui.posters(y, caption_col="cap", score_col="views")
+    elif live_note("YouTube", yt_status):
+        st.caption(live_note("YouTube", yt_status))
+    if tm is not None and len(tm):
+        st.markdown("**Top rated** · live from TMDB")
+        t = tm[tm["votes"] >= 3].sort_values(["rating", "votes"], ascending=False).head(10).copy()
+        t["cap"] = t.apply(lambda r: f"{r.rating:.1f}/10 · {int(r.votes):,} votes", axis=1)
+        ui.posters(t, caption_col="cap", score_col="rating")
+    elif live_note("TMDB", tm_status):
+        st.caption(live_note("TMDB", tm_status))
+    stamps = [f"YouTube updated {yt_at}" if yt_at else "", f"TMDB updated {tm_at}" if tm_at else ""]
+    if any(stamps):
+        st.caption(" · ".join(x for x in stamps if x))
 
 left, right = st.columns([3, 2])
 with left:

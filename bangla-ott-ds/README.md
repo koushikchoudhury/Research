@@ -148,6 +148,21 @@ and a poster card for every title. The posters are original SVG artwork generate
 each title's genre (colour palette and an abstract motif) and its Bengali name; no real poster or logo is
 used. Hovering a poster shows its Bengali synopsis.
 
+## Live public data for the real titles
+
+Everything about viewers is simulated, but the real hoichoi titles can show real public signals, fetched
+live by the app and cached for 6 hours:
+
+* **YouTube** (`src/bangla_ott/live/youtube.py`): views, likes and comments of each title's trailers,
+  read from the uploads of hoichoi's official India and Bangladesh channels. Set `YOUTUBE_API_KEY`
+  (Google Cloud, YouTube Data API v3). A refresh costs well under 100 quota units of the 10,000 a day.
+* **TMDB** (`src/bangla_ott/live/tmdb.py`): rating, votes, popularity, year and synopsis. Set
+  `TMDB_API_KEY` (free). This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+They appear on the Overview ("Real buzz") and in Content → "Real buzz (live)". Without keys these
+sections are hidden, the app looks exactly as before, and nothing is called. Trailers are matched to titles by name, so a very
+short title (e.g. "Hello") can occasionally pick up an unrelated trailer.
+
 ## GenAI: Ki dekhbo?
 
 ```bash
