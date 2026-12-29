@@ -11,8 +11,7 @@ page("কী দেখব?", "মনের কথা লেখো, বাংল�
 with st.sidebar:
     provs = available_providers()
     prov = st.selectbox("LLM", provs, index=provider_index(provs))
-    if prov not in ("none", "ollama"):
-        st.caption(f"আজ আর {calls_left_today()}টা LLM উত্তর")
+    quota_box = st.empty()  # filled at the end of the run, after this question's call
     personal = st.toggle("একজন দর্শকের জন্য", value=False)
     uid = st.number_input("দর্শক", 0, int(data("users")["user_id"].max()), 0) if personal else None
     if st.button("চ্যাট মুছে দাও"):
@@ -56,4 +55,6 @@ if q:
                    f"ধরন: {i.kind or '-'} · নতুন: {i.recent} · LLM: {res['used_llm']}")
         if res["llm_error"]:
             st.caption(res["llm_error"][:200])
+if prov not in ("none", "ollama"):
+    quota_box.caption(f"আজ আর {calls_left_today()}টা LLM উত্তর")
 footer(bengali=True)

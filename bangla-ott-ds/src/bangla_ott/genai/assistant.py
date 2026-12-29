@@ -143,12 +143,14 @@ class WatchAssistant:
                 f"genres: {r.genres} | {r.description_en}" for r in cands.itertuples())
             system = ("You are a friendly recommendation assistant for a Bengali streaming service. "
                       "Recommend ONLY titles from the CANDIDATES list, never any other title. "
-                      "Pick the 3 best for the request, one short line each on why. "
+                      "Pick the 3 best for the request, one short line each on why, "
+                      "as a markdown bullet list with one title per line. "
                       "Write each title in Bengali script exactly as given in the list. "
                       f"Reply in {lang}. Be concise and warm.")
             msgs = list(history or [])[-6:] + [{"role": "user", "content": f"{message}\n\nCANDIDATES:\n{listing}"}]
             try:
                 out = self.llm.chat(msgs, system=system)
+                out = tidy_reply(out)
                 if self._grounded(out, cands):
                     reply, used_llm = out, True
                 else:
@@ -159,6 +161,21 @@ class WatchAssistant:
                 print(f"[ki-dekhbo] LLM not used ({self.llm.provider}/{self.llm.model}): {llm_error}",
                       file=sys.stderr, flush=True)
         return {"reply": reply, "candidates": cands, "intent": intent, "used_llm": used_llm, "llm_error": llm_error}
+
+
+_DEVANAGARI = re.compile("[\u0900-\u0963\u0966-\u097f]")  # not the danda (।/॥), which Bengali shares
+_NUMBERED = re.compile(r"\s*(?<![\d০-৯])([০-৯\d]{1,2})[.)।]\s+")
+
+
+def tidy_reply(text: str) -> str:
+    """Clean small LLM slips: Hindi (Devanagari) letters inside Bengali words, and numbered items
+    written on one line ("১. ... ২. ...") -> a markdown list."""
+    text = _DEVANAGARI.sub(lambda m: chr(ord(m.group()) + 0x80), text)  # same letter, Bengali block
+    if "\n" not in text.strip() and len(_NUMBERED.findall(text)) >= 2:
+        parts = [p.strip() for p in _NUMBERED.split(text)]
+        intro, items = parts[0], parts[2::2]
+        text = (intro + "\n\n" if intro else "") + "\n".join(f"- {it}" for it in items if it)
+    return text
 
 
 def _bn_digits(n: int) -> str:
