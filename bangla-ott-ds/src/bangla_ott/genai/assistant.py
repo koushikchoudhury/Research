@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import sys
+import unicodedata
 from dataclasses import dataclass
 
 import numpy as np
@@ -116,15 +117,36 @@ class WatchAssistant:
         return out.reset_index(drop=True), intent
 
     # -- generation --------------------------------------------------------------
+    @staticmethod
+    def _template_line(r) -> str:
+        fmt = f"{_bn_digits(r.n_episodes)} পর্বের সিরিজ" if r.kind == "series" else "সিনেমা"
+        genres = ", ".join(GENRE_BN.get(g, g) for g in r.genres.split("|"))
+        made = "বাংলাদেশ" if r.origin == "BD" else "কলকাতা"
+        return f"- **{r.title_bn}** · {fmt} · {genres} · {made}"
+
     def _template(self, cands: pd.DataFrame, intent: Intent) -> str:
         """Retrieval-only answer, always in Bengali: one short line per title."""
-        lines = ["আপনার জন্য কয়েকটা পছন্দ:", ""]
+        return "\n".join(["আপনার জন্য কয়েকটা পছন্দ:", ""] + [self._template_line(r) for r in cands.itertuples()])
+
+    def _merge(self, llm_text: str, cands: pd.DataFrame) -> tuple[str, int]:
+        """Always all candidates, in retrieval order: the LLM's line where it wrote one for that
+        title, otherwise the template line. Returns (reply, number of titles the LLM covered)."""
+        lines = [ln.strip() for ln in llm_text.splitlines() if ln.strip()]
+        used: set[int] = set()
+        out, covered = [], 0
         for r in cands.itertuples():
-            fmt = f"{_bn_digits(r.n_episodes)} পর্বের সিরিজ" if r.kind == "series" else "সিনেমা"
-            genres = ", ".join(GENRE_BN.get(g, g) for g in r.genres.split("|"))
-            made = "বাংলাদেশ" if r.origin == "BD" else "কলকাতা"
-            lines.append(f"- **{r.title_bn}** · {fmt} · {genres} · {made}")
-        return "\n".join(lines)
+            keys = {_fold(r.title_bn), _fold(r.title)}
+            hit = next((i for i, ln in enumerate(lines) if i not in used and any(k in _fold(ln) for k in keys)), None)
+            if hit is None:
+                out.append(self._template_line(r))
+                continue
+            used.add(hit)
+            covered += 1
+            item = re.sub(r"^([-*•]|[০-৯\d]{1,2}[.)।])\s*", "", lines[hit])
+            out.append(f"- {item}")
+        first_item = min(used) if used else len(lines)
+        intro = next((ln for ln in lines[:first_item] if not re.match(r"^([-*•]|[০-৯\d]{1,2}[.)।])", ln)), "")
+        return "\n".join([intro or "আপনার জন্য কয়েকটা পছন্দ:", ""] + out), covered
 
     def _grounded(self, reply: str, cands: pd.DataFrame) -> bool:
         allowed = set(cands["title"]) | set(cands["title_bn"])
@@ -152,13 +174,16 @@ class WatchAssistant:
             try:
                 out = self.llm.chat(msgs, system=system)
                 out = tidy_reply(out)
-                covered = sum(t in out for t in cands["title_bn"])
+                merged, covered = self._merge(out, cands)
                 if not self._grounded(out, cands):
                     llm_error = "reply named titles outside the candidates"
-                elif covered < len(cands):
-                    llm_error = f"reply covered {covered} of {len(cands)} titles"
+                elif covered == 0:
+                    llm_error = "reply matched none of the titles"
                 else:
-                    reply, used_llm = out, True
+                    reply, used_llm = merged, True
+                    if covered < len(cands):  # filled in from the template; note it in the log only
+                        print(f"[ki-dekhbo] LLM covered {covered} of {len(cands)} titles; rest filled in",
+                              file=sys.stderr, flush=True)
             except Exception as exc:  # network / quota errors -> template answer, details only in the log
                 llm_error = f"{type(exc).__name__}: {exc}"
             if llm_error:
@@ -180,6 +205,16 @@ def tidy_reply(text: str) -> str:
         intro, items = parts[0], parts[2::2]
         text = (intro + "\n\n" if intro else "") + "\n".join(f"- {it}" for it in items if it)
     return text
+
+
+_ZW = dict.fromkeys(map(ord, "\u200c\u200d\ufeff"), None)
+_VOWEL_FOLD = str.maketrans({"ী": "ি", "ূ": "ু", "ৈ": "ে"})
+
+
+def _fold(text: str) -> str:
+    """Loose form for matching titles: case, zero-width characters, long/short vowel signs, spaces."""
+    t = unicodedata.normalize("NFC", str(text)).translate(_ZW).translate(_VOWEL_FOLD).lower()
+    return re.sub(r"[\s*_]+", "", t)
 
 
 def _bn_digits(n: int) -> str:

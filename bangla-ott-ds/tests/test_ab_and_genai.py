@@ -188,12 +188,13 @@ def test_tidy_reply():
     assert tidy_reply("- ক\n- খ") == "- ক\n- খ"  # already a list: unchanged
 
 
-def test_llm_reply_must_cover_every_title(tables, monkeypatch):
+def test_llm_reply_always_lists_all_titles(tables, monkeypatch, capsys):
     import bangla_ott.genai.llm as llm_mod
 
     data = Interactions.from_events(tables["events"], tables["users"], tables["catalog"])
     bot = WatchAssistant(tables["catalog"], ContentKNN().fit(data), llm=LLM("openrouter"))
     cands, _ = bot.retrieve("ekta thriller")
+    titles = list(cands["title_bn"])
 
     class Resp:
         ok = True
@@ -206,11 +207,17 @@ def test_llm_reply_must_cover_every_title(tables, monkeypatch):
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "k")
     monkeypatch.setitem(llm_mod._usage, "day", None)
-    three = "\n".join(f"- **{t}** — ভালো" for t in cands["title_bn"][:3])
-    monkeypatch.setattr(llm_mod.requests, "post", lambda *a, **kw: Resp(three))
+    # LLM writes only 3 of 5, out of order, one with a different vowel sign and one by English name
+    variant = titles[0].replace("ি", "ী") if "ি" in titles[0] else titles[0]
+    text = ("দারুণ কিছু বেছে দিলাম:\n"
+            f"- **{titles[2]}** — টানটান গল্প\n"
+            f"- **{variant}** — রহস্যে ভরা\n"
+            f"- **{cands['title'].iloc[3]}** — শেষ পর্যন্ত ধরে রাখবে")
+    monkeypatch.setattr(llm_mod.requests, "post", lambda *a, **kw: Resp(text))
     r = bot.answer("ekta thriller")
-    assert not r["used_llm"] and "covered 3 of 5" in r["llm_error"]
-    assert all(t in r["reply"] for t in cands["title_bn"])  # template list with all five
-    five = "দারুণ কিছু:\n" + "\n".join(f"- **{t}** — ভালো" for t in cands["title_bn"])
-    monkeypatch.setattr(llm_mod.requests, "post", lambda *a, **kw: Resp(five))
-    assert bot.answer("ekta thriller")["used_llm"]
+    assert r["used_llm"]
+    lines = [ln for ln in r["reply"].splitlines() if ln.startswith("- ")]
+    assert len(lines) == 5 and r["reply"].startswith("দারুণ কিছু বেছে দিলাম:")
+    assert "টানটান গল্প" in lines[2] and "রহস্যে ভরা" in lines[0] and "শেষ পর্যন্ত" in lines[3]
+    assert titles[1] in lines[1] and titles[4] in lines[4]  # filled in from the template
+    assert "covered 3 of 5" in capsys.readouterr().err  # only in the log
