@@ -30,7 +30,7 @@ GENRE_KEYWORDS: dict[str, list[str]] = {
     "comedy": ["হাসি", "hasi", "hashi", "মজা", "moja", "comedy", "funny", "light"],
     "romance": ["প্রেম", "prem", "bhalobasa", "ভালোবাসা", "romance", "romantic", "love"],
     "drama": ["drama", "ড্রামা", "emotional", "আবেগ"],
-    "family": ["পরিবার", "poribar", "family", "sobai mile", "সবাই মিলে"],
+    "family": ["পরিবার", "পারিবারিক", "poribar", "paribarik", "family", "sobai mile", "সবাই মিলে"],
     "adventure": ["অভিযান", "obhijan", "adventure", "guptodhon", "গুপ্তধন", "treasure"],
     "musical": ["গান", "gaan", "music", "musical"],
     "literary_adaptation": ["সাহিত্য", "sahitya", "classic", "উপন্যাস", "novel", "tagore", "রবীন্দ্র", "sarat", "শরৎ"],
@@ -43,6 +43,16 @@ RECENT_KEYWORDS = ["notun", "নতুন", "new", "latest", "recent", "sobcheye
 KIND_KEYWORDS = {"series": ["series", "সিরিজ", "web series", "season", "binge"],
                  "film": ["film", "movie", "সিনেমা", "ছবি", "cinema", "chobi", "chhobi"]}
 
+
+# moods -> genres (a mood can point to several genres)
+MOOD_KEYWORDS: dict[str, list[str]] = {
+    "mon kharap": ["comedy", "family"], "মন খারাপ": ["comedy", "family"], "sad": ["comedy", "family"],
+    "halka": ["comedy"], "হালকা": ["comedy"], "relax": ["comedy", "family"],
+    "jomjomat": ["thriller", "adventure"], "জমজমাট": ["thriller", "adventure"], "exciting": ["thriller", "adventure"],
+    "action": ["thriller", "crime"], "twist": ["mystery", "thriller"], "mathar kaj": ["mystery", "detective"],
+    "kanna": ["drama"], "কান্না": ["drama"], "romantic mood": ["romance"],
+}
+NEGATIONS = {"na", "না", "noy", "নয়", "not", "nah"}
 
 GENRE_BN = {
     "detective": "গোয়েন্দা", "mystery": "রহস্য", "thriller": "থ্রিলার", "crime": "অপরাধ", "horror": "ভৌতিক",
@@ -69,14 +79,33 @@ def detect_language(text: str) -> str:
     return "bn_roman" if len(words & set(roman_markers)) >= 1 else "en"
 
 
+def _pick(t: str, options: dict[str, list[str]]) -> str | None:
+    """The option named last in the text and not followed by a negation ("series na, film" -> film)."""
+    best, best_pos = None, -1
+    for key, kws in options.items():
+        for kw in kws:
+            pat = rf"\b{re.escape(kw)}\b" if kw.isascii() else re.escape(kw)
+            for m in re.finditer(pat, t):
+                after = re.findall(r"[\w\u0980-\u09ff]+", t[m.end():])[:1]
+                if after and after[0] in NEGATIONS:
+                    continue
+                if m.start() > best_pos:
+                    best, best_pos = key, m.start()
+    return best
+
+
 def parse_intent(text: str) -> Intent:
     t = normalize(text)
     genres = [g for g, kws in GENRE_KEYWORDS.items() if any(k in t for k in kws)]
+    for mood, gs in MOOD_KEYWORDS.items():
+        if mood in t:
+            genres += [g for g in gs if g not in genres]
+
     def has(kw: str) -> bool:  # word match for latin keywords, substring for Bengali
         return bool(re.search(rf"\b{re.escape(kw)}\b", t)) if kw.isascii() else kw in t
 
-    origin = next((o for o, kws in ORIGIN_KEYWORDS.items() if any(has(k) for k in kws)), None)
-    kind = next((k for k, kws in KIND_KEYWORDS.items() if any(w in t for w in kws)), None)
+    origin = _pick(t, ORIGIN_KEYWORDS)
+    kind = _pick(t, KIND_KEYWORDS)
     recent = any(has(k) for k in RECENT_KEYWORDS)
     return Intent(genres, origin, kind, detect_language(text), recent)
 
@@ -89,8 +118,9 @@ class WatchAssistant:
         self.llm = llm or LLM()
 
     # -- retrieval ---------------------------------------------------------------
-    def retrieve(self, message: str, user_id: int | None = None, k: int = 5) -> tuple[pd.DataFrame, Intent]:
-        intent = parse_intent(message)
+    def retrieve(self, message: str, user_id: int | None = None, k: int = 5, intent: Intent | None = None,
+                 exclude: list[int] | None = None) -> tuple[pd.DataFrame, Intent]:
+        intent = intent or parse_intent(message)
         n = len(self.cat)
         q = self.content.embedder.transform([message], is_query=True)[0]
         text_sim = self.content.item_vecs @ q
@@ -104,12 +134,15 @@ class WatchAssistant:
             score[seen] = -np.inf
         else:
             score += 0.10 * _rank01(self.cat["quality_latent"].to_numpy())  # stand-in for editorial picks
+        # country / format asked for: matching titles always come first
         if intent.origin:
-            score[self.cat["origin"].to_numpy() != intent.origin] -= 1.0
+            score[self.cat["origin"].to_numpy() != intent.origin] -= 3.0
         if intent.kind:
-            score[self.cat["kind"].to_numpy() != intent.kind] -= 1.0
+            score[self.cat["kind"].to_numpy() != intent.kind] -= 3.0
         if intent.recent:  # "notun" -> favour the latest releases
             score += 0.4 * _rank01(self.cat["release_day"].to_numpy())
+        if exclude:
+            score[np.asarray(exclude, dtype=int)] = -np.inf
         top = np.argsort(-score)[:k]
         out = self.cat.iloc[top][["item_id", "title", "title_bn", "kind", "origin", "genres",
                                   "description_bn", "description_en", "n_episodes"]].copy()
@@ -124,7 +157,7 @@ class WatchAssistant:
         made = "বাংলাদেশ" if r.origin == "BD" else "কলকাতা"
         return f"- **{r.title_bn}** · {fmt} · {genres} · {made}"
 
-    def _template(self, cands: pd.DataFrame, intent: Intent) -> str:
+    def _template(self, cands: pd.DataFrame, intent: Intent | None = None) -> str:
         """Retrieval-only answer, always in Bengali: one short line per title."""
         return "\n".join(["আপনার জন্য কয়েকটা পছন্দ:", ""] + [self._template_line(r) for r in cands.itertuples()])
 
@@ -154,41 +187,49 @@ class WatchAssistant:
                      if len(t) > 4 and t in reply]
         return all(any(m in a for a in allowed) for m in mentioned) and any(a in reply for a in allowed)
 
+    def write(self, message: str, cands: pd.DataFrame, history: list[dict] | None = None,
+              context: str = "") -> tuple[str, bool, str | None]:
+        """Bengali reply listing every candidate; the LLM's lines where it wrote them, template lines
+        otherwise. Returns (reply, used_llm, llm_error)."""
+        reply, used_llm, llm_error = self._template(cands, None), False, None
+        if not self.llm.enabled or cands.empty:
+            return reply, used_llm, llm_error
+        lang = "Bengali (Bangla script), whatever language the user writes in"
+        listing = "\n".join(
+            f"- {r.title_bn} ({r.title}) | {r.kind} | made in {'Bangladesh' if r.origin == 'BD' else 'India'} | "
+            f"genres: {r.genres} | {r.description_en}" for r in cands.itertuples())
+        system = ("You are a friendly recommendation assistant for a Bengali streaming service, chatting with a viewer. "
+                  "Recommend ONLY titles from the CANDIDATES list, never any other title. "
+                  "Write one markdown bullet for EACH of the CANDIDATES, in the given order: "
+                  "the title in bold, then one short line on why it suits the request. "
+                  "Start with one short friendly sentence that follows on from the conversation, nothing after the list. "
+                  "Write each title in Bengali script exactly as given in the list. "
+                  f"Reply in {lang}. Be concise and warm.")
+        note = f"\n\nCONVERSATION SO FAR: {context}" if context else ""
+        msgs = list(history or [])[-6:] + [{"role": "user", "content": f"{message}{note}\n\nCANDIDATES:\n{listing}"}]
+        try:
+            out = tidy_reply(self.llm.chat(msgs, system=system))
+            merged, covered = self._merge(out, cands)
+            if not self._grounded(out, cands):
+                llm_error = "reply named titles outside the candidates"
+            elif covered == 0:
+                llm_error = "reply matched none of the titles"
+            else:
+                reply, used_llm = merged, True
+                if covered < len(cands):  # filled in from the template; note it in the log only
+                    print(f"[ki-dekhbo] LLM covered {covered} of {len(cands)} titles; rest filled in",
+                          file=sys.stderr, flush=True)
+        except Exception as exc:  # network / quota errors -> template answer, details only in the log
+            llm_error = f"{type(exc).__name__}: {exc}"
+        if llm_error:
+            print(f"[ki-dekhbo] LLM not used ({self.llm.provider}/{self.llm.model}): {llm_error}",
+                  file=sys.stderr, flush=True)
+        return reply, used_llm, llm_error
+
     def answer(self, message: str, user_id: int | None = None, history: list[dict] | None = None,
                k: int = 5) -> dict:
         cands, intent = self.retrieve(message, user_id, k)
-        reply, used_llm, llm_error = self._template(cands, intent), False, None
-        if self.llm.enabled:
-            lang = "Bengali (Bangla script), whatever language the user writes in"
-            listing = "\n".join(
-                f"- {r.title_bn} ({r.title}) | {r.kind} | made in {'Bangladesh' if r.origin == 'BD' else 'India'} | "
-                f"genres: {r.genres} | {r.description_en}" for r in cands.itertuples())
-            system = ("You are a friendly recommendation assistant for a Bengali streaming service. "
-                      "Recommend ONLY titles from the CANDIDATES list, never any other title. "
-                      "Write one markdown bullet for EACH of the CANDIDATES, in the given order: "
-                      "the title in bold, then one short line on why it suits the request. "
-                      "Start with one short friendly sentence, nothing after the list. "
-                      "Write each title in Bengali script exactly as given in the list. "
-                      f"Reply in {lang}. Be concise and warm.")
-            msgs = list(history or [])[-6:] + [{"role": "user", "content": f"{message}\n\nCANDIDATES:\n{listing}"}]
-            try:
-                out = self.llm.chat(msgs, system=system)
-                out = tidy_reply(out)
-                merged, covered = self._merge(out, cands)
-                if not self._grounded(out, cands):
-                    llm_error = "reply named titles outside the candidates"
-                elif covered == 0:
-                    llm_error = "reply matched none of the titles"
-                else:
-                    reply, used_llm = merged, True
-                    if covered < len(cands):  # filled in from the template; note it in the log only
-                        print(f"[ki-dekhbo] LLM covered {covered} of {len(cands)} titles; rest filled in",
-                              file=sys.stderr, flush=True)
-            except Exception as exc:  # network / quota errors -> template answer, details only in the log
-                llm_error = f"{type(exc).__name__}: {exc}"
-            if llm_error:
-                print(f"[ki-dekhbo] LLM not used ({self.llm.provider}/{self.llm.model}): {llm_error}",
-                      file=sys.stderr, flush=True)
+        reply, used_llm, llm_error = self.write(message, cands, history)
         return {"reply": reply, "candidates": cands, "intent": intent, "used_llm": used_llm, "llm_error": llm_error}
 
 
