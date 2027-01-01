@@ -32,6 +32,10 @@ flowchart LR
   <img src="images/l_bracket_load_charts.png" width="49%"/>
 </p>
 
+<p align="center">
+  <a href="cad/l_bracket_6061T6.stl"><img src="https://img.shields.io/badge/🧊%20Rotate%20the%203D%20model-in%20your%20browser-2ea44f?style=for-the-badge"/></a>
+</p>
+
 ## 🧩 Setup
 
 `100 × 80 × 6 mm` · `R8 inner / R3 outer fillet` · `3 × Ø8 holes` · `H1, H2 fixed` · `load on H3 (−Y)` · `54k tets, 0.5 mm at fillet` · `mesh-converged (0.02 %)`
