@@ -41,6 +41,8 @@ flowchart LR
 </p>
 
 <p align="center">
+  <a href="https://colab.research.google.com/github/koushikchoudhury/Research/blob/main/l-bracket-fea/test/l_bracket_fem_colab.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" height="28"/></a>
+  &nbsp;
   <a href="cad/l_bracket_6061T6.stl"><img src="https://img.shields.io/badge/🧊%20Rotate%20the%203D%20model-on%20GitHub-2ea44f?style=for-the-badge"/></a>
 </p>
 
@@ -58,6 +60,7 @@ flowchart LR
 | `fem/l_bracket_linear_results.csv` | 100 / 500 / 1,000 N, Al and steel |
 | `fem/l_bracket_nonlinear_results.csv` | Elastic-plastic sweep, 1–3 kN |
 | `simulation/index.html` | Interactive simulation, also works offline |
+| `test/l_bracket_fem_colab.ipynb` | Python version in Colab: also change thickness, fillet and material |
 | `test/bracket_fem.py` | Independent check solver (Python: gmsh, scikit-fem, pyamg) |
 
 ## ⚠️ Limits
