@@ -13,7 +13,12 @@
 
 [![Live simulation](images/simulation_preview.png)](https://koushikchoudhury.github.io/Research/l-bracket-fea/simulation/)
 
-**Generate mesh → Run simulation → drag to rotate.** Solves in your browser, nothing to install.
+**Set the size → Generate mesh → Linear or Non-linear → Run simulation → drag to rotate.** Solves in your browser, nothing to install.
+
+| Live page at 3,000 N (10-node tets, 1 mm) | Browser | CalculiX |
+|---|---:|---:|
+| Fillet plastic strain | 5.88 % | 5.86 % |
+| H3 movement | 4.12 mm | 4.04 mm |
 
 ![Von Mises stress map](images/l_bracket_stress_map.png)
 
@@ -46,6 +51,8 @@ flowchart LR
   <a href="cad/l_bracket_6061T6.stl"><img src="https://img.shields.io/badge/🧊%20Rotate%20the%203D%20model-on%20GitHub-2ea44f?style=for-the-badge"/></a>
 </p>
 
+![Non-linear CalculiX study](images/l_bracket_nonlinear_calculix.png)
+
 ## 🧩 Setup
 
 `100 × 80 × 6 mm` · `R8 inner / R3 outer fillet` · `3 × Ø8 holes` · `H1, H2 fixed` · `load on H3 (−Y)` · `54k tets, 0.5 mm at fillet` · `mesh-converged (0.02 %)`
@@ -58,8 +65,9 @@ flowchart LR
 | `cad/l_bracket_6061T6.stl` | 3D model (chamfers omitted) |
 | `fem/linear_fem_setup.json` | Mesh, loads, supports, materials, all outputs |
 | `fem/l_bracket_linear_results.csv` | 100 / 500 / 1,000 N, Al and steel |
-| `fem/l_bracket_nonlinear_results.csv` | Elastic-plastic sweep, 1–3 kN |
-| `simulation/index.html` | Interactive simulation, also works offline |
+| `fem/l_bracket_nonlinear_results.csv` | CalculiX elastic-plastic sweep, 30 steps, 0.1–3 kN |
+| `simulation/index.html` | Interactive simulation: 9 editable sizes, linear and non-linear, works offline |
+| `simulation/src/plasticity_solver.c` | The page’s non-linear solver (C, compiled to WebAssembly) |
 | `test/l_bracket_fem_colab.ipynb` | Python version in Colab: also change thickness, fillet and material |
 | `test/bracket_fem.py` | Independent check solver (Python: gmsh, scikit-fem, pyamg) |
 
