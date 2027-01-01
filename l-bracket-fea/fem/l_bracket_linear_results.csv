@@ -1,0 +1,5 @@
+material,load_N,peak_von_mises_MPa,peak_principal_MPa,peak_deformation_mm,safety_factor,fillet_Kt,strain_energy_mJ
+Aluminium,100,23.807,24.285,0.072411,11.593,1.57,3.04
+Aluminium,500,119.04,121.42,0.36206,2.319,1.57,76.0
+Aluminium,1000,238.07,242.85,0.72411,1.159,1.57,304.02
+Steel,1000,237.86,242.21,0.24889,1.051,1.56,104.47

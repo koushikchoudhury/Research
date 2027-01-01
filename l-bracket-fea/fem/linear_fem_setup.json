@@ -1,0 +1,222 @@
+{
+ "title": "In-plane load",
+ "skill": "finite elements",
+ "leadWith": [
+  "Von Mises stress",
+  "Total deformation",
+  "Maximum principal stress",
+  "Strain energy",
+  "Fillet stress concentration",
+  "Peak equivalent elastic strain"
+ ],
+ "least": {
+  "Safety factor": 2
+ },
+ "most": {},
+ "about": "A load in negative Y, in the plate's plane, presses on the lower half of hole H3. H1 and H2 are held rigid all round their walls.",
+ "assumes": "Static and linear, so every result scales with the load. The small chamfers are left out. The target of 2 on yield is an assumed one. Holding the hole walls rigid makes the stress at the edge of H1 unreliable, so the safety factor speaks for the internal fillet. Real bolts let the bracket move more. Stress concentration is the peak principal stress over the plain bending stress of the arm where the fillet ends.",
+ "setup": {
+  "element": "10-node quadratic tetrahedron",
+  "global mesh size": "2 mm",
+  "local mesh size": "0.5 mm at the holes and the internal fillet",
+  "supports": "H1 and H2 hole walls fixed in X, Y and Z",
+  "load": "cosine bearing pressure on H3, resultant along -Y, 100 to 1,000 N in steps of 100 N",
+  "materials": "6061-T6: 68.9 GPa, 0.33, yield 276 MPa. Structural steel: 200 GPa, 0.30, yield 250 MPa"
+ },
+ "answer": "Aluminium at 1,000 N: safety factor 1.16. It reaches 2 at about 580 N, and steel at about 525 N.",
+ "outcome": {
+  "fails": true,
+  "unjudged": [],
+  "uncovered": []
+ },
+ "figures": [
+  {
+   "name": "aluminium_500_n_safety_factor",
+   "value": 2.319,
+   "unit": ""
+  },
+  {
+   "name": "aluminium_500_n_strain_energy",
+   "value": 76,
+   "unit": "mJ"
+  },
+  {
+   "name": "aluminium_500_n_fillet_stress_concentration",
+   "value": 1.57,
+   "unit": ""
+  },
+  {
+   "name": "aluminium_500_n_peak_equivalent_elastic_strain",
+   "value": 1727.7,
+   "unit": "microstrain"
+  },
+  {
+   "name": "aluminium_500_n_peak_von_mises_stress",
+   "value": 119.04,
+   "unit": "MPa",
+   "solver": {
+    "unit": "MPa",
+    "worth": 1
+   }
+  },
+  {
+   "name": "aluminium_500_n_peak_maximum_principal_stress",
+   "value": 121.42,
+   "unit": "MPa",
+   "solver": {
+    "unit": "MPa",
+    "worth": 1
+   }
+  },
+  {
+   "name": "aluminium_500_n_peak_total_deformation",
+   "value": 0.36206,
+   "unit": "mm",
+   "solver": {
+    "unit": "mm",
+    "worth": 1
+   }
+  },
+  {
+   "name": "aluminium_1_000_n_safety_factor",
+   "value": 1.159,
+   "unit": ""
+  },
+  {
+   "name": "aluminium_1_000_n_strain_energy",
+   "value": 304.02,
+   "unit": "mJ"
+  },
+  {
+   "name": "aluminium_1_000_n_fillet_stress_concentration",
+   "value": 1.57,
+   "unit": ""
+  },
+  {
+   "name": "aluminium_1_000_n_peak_equivalent_elastic_strain",
+   "value": 3455.3,
+   "unit": "microstrain"
+  },
+  {
+   "name": "aluminium_1_000_n_peak_von_mises_stress",
+   "value": 238.07,
+   "unit": "MPa",
+   "solver": {
+    "unit": "MPa",
+    "worth": 1
+   }
+  },
+  {
+   "name": "aluminium_1_000_n_peak_maximum_principal_stress",
+   "value": 242.85,
+   "unit": "MPa",
+   "solver": {
+    "unit": "MPa",
+    "worth": 1
+   }
+  },
+  {
+   "name": "aluminium_1_000_n_peak_total_deformation",
+   "value": 0.72411,
+   "unit": "mm",
+   "solver": {
+    "unit": "mm",
+    "worth": 1
+   }
+  },
+  {
+   "name": "aluminium_100_n_safety_factor",
+   "value": 11.593,
+   "unit": ""
+  },
+  {
+   "name": "aluminium_100_n_strain_energy",
+   "value": 3.04,
+   "unit": "mJ"
+  },
+  {
+   "name": "aluminium_100_n_fillet_stress_concentration",
+   "value": 1.57,
+   "unit": ""
+  },
+  {
+   "name": "aluminium_100_n_peak_equivalent_elastic_strain",
+   "value": 345.5,
+   "unit": "microstrain"
+  },
+  {
+   "name": "aluminium_100_n_peak_von_mises_stress",
+   "value": 23.807,
+   "unit": "MPa",
+   "solver": {
+    "unit": "MPa",
+    "worth": 1
+   }
+  },
+  {
+   "name": "aluminium_100_n_peak_maximum_principal_stress",
+   "value": 24.285,
+   "unit": "MPa",
+   "solver": {
+    "unit": "MPa",
+    "worth": 1
+   }
+  },
+  {
+   "name": "aluminium_100_n_peak_total_deformation",
+   "value": 0.072411,
+   "unit": "mm",
+   "solver": {
+    "unit": "mm",
+    "worth": 1
+   }
+  },
+  {
+   "name": "steel_1_000_n_safety_factor",
+   "value": 1.051,
+   "unit": ""
+  },
+  {
+   "name": "steel_1_000_n_strain_energy",
+   "value": 104.47,
+   "unit": "mJ"
+  },
+  {
+   "name": "steel_1_000_n_fillet_stress_concentration",
+   "value": 1.56,
+   "unit": ""
+  },
+  {
+   "name": "steel_1_000_n_peak_equivalent_elastic_strain",
+   "value": 1189.3,
+   "unit": "microstrain"
+  },
+  {
+   "name": "steel_1_000_n_peak_von_mises_stress",
+   "value": 237.86,
+   "unit": "MPa",
+   "solver": {
+    "unit": "MPa",
+    "worth": 1
+   }
+  },
+  {
+   "name": "steel_1_000_n_peak_maximum_principal_stress",
+   "value": 242.21,
+   "unit": "MPa",
+   "solver": {
+    "unit": "MPa",
+    "worth": 1
+   }
+  },
+  {
+   "name": "steel_1_000_n_peak_total_deformation",
+   "value": 0.24889,
+   "unit": "mm",
+   "solver": {
+    "unit": "mm",
+    "worth": 1
+   }
+  }
+ ]
+}

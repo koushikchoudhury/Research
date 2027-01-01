@@ -1,0 +1,41 @@
+partdown 2
+part "L-bracket" {
+  // why: the user's spec gives 6061-T6 or structural steel, and rules out stainless
+  material "6061-T6"
+  color "#b4bac0"
+  made by machine
+  or made by machine, material "Structural steel" (density: 0.00785 g/mm3)
+  or made by laser then mill, material "6061-T6"
+
+  // why: every size below is from the user's specification
+  param length: length = 100 in 50..300 "Overall length L"
+  param height: length = 80 in 50..300 "Overall height H"
+  param leg: length = 20 in 16..40 "Horizontal arm width W1"
+  param leg_v: length = 20 in 16..40 "Vertical arm width W2"
+  param thick: length = 6 in 3..12 "Plate thickness t"
+  param hole_d: length = 8 in 3..12 "Hole diameter D"
+  param inset: length = 10 in 8..20 "Hole centers from the edges"
+  param r_in: length = 8 in 2..12 "Internal fillet R1"
+  param r_out: length = 3 in 1..5 "External fillet R2"
+  param c_edge: length = 0.5 in 0.2..1 "Edge chamfer C1"
+  param c_hole: length = 0.5 in 0.2..1 "Hole chamfer C2"
+
+  // Plan view with [0, 0] at the lower left corner: R1 inside the L, R2 on the five outer corners
+  sketch plan on xy {
+    outline = polygon([[0, 0], [length, 0], [length, leg], [leg_v, leg], [leg_v, height], [0, height]], corner: [r_out, r_out, r_out, r_in, r_out, r_out])
+  }
+  // The flat L-shaped plate
+  plate = extrude(plan, thick)
+  // H1 and H2 for fixed mounting, H3 where the load is applied
+  screw_holes = hole(plate.top, at: [[inset, inset], [inset, height - inset], [length - inset, inset]], d: hole_d)
+  // C1 on the top outline, for deburring. Can be suppressed for FEM
+  top_edge_chamfer = chamfer(edges(plate.top, plate.sides), c_edge)
+  // C1 on the bottom outline, for handling. Can be suppressed for FEM
+  bottom_edge_chamfer = chamfer(edges(plate.bottom, plate.sides), c_edge)
+  // C2 where the fasteners go in. Can be suppressed for FEM
+  hole_entry_chamfer = chamfer(edges(plate.top, screw_holes), c_hole)
+  // C2 where the holes come out, for deburring. Can be suppressed for FEM
+  hole_exit_chamfer = chamfer(edges(plate.bottom, screw_holes), c_hole)
+
+  check min_wall >= 1.4
+}
