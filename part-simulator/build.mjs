@@ -3,7 +3,7 @@
 //   npm install && npm run build && npm start
 import fs from 'node:fs';import path from 'node:path';import {gzipSync} from 'node:zlib';import {execFileSync} from 'node:child_process';import {fileURLToPath} from 'node:url';import {build} from 'esbuild';
 const root=path.dirname(fileURLToPath(import.meta.url)),at=(...p)=>path.join(root,...p),pkg=at('node_modules/@loumalouomega/gmsh-wasm/dist'),gm=at('src/gmsh'),out=at('dist');
-fs.rmSync(out,{recursive:true,force:true});for(const d of [gm,path.join(out,'lib'),path.join(out,'samples')])fs.mkdirSync(d,{recursive:true});
+fs.rmSync(out,{recursive:true,force:true});for(const d of [gm,path.join(out,'lib')])fs.mkdirSync(d,{recursive:true});
 
 // 1. Gmsh 0.4.0 for WebAssembly, changed on 2 January 2027 to run on one thread, so that it needs no shared memory (GitHub Pages can't offer it)
 let js=fs.readFileSync(path.join(pkg,'gmsh-core.mjs'),'utf8');
@@ -33,5 +33,5 @@ await build({entryPoints:[at('src/worker.mjs')],bundle:true,format:'esm',platfor
 fs.writeFileSync(path.join(out,'lib/fem.txt'),fs.readFileSync(path.join(gm,'fem.wasm')).toString('base64'));
 const z=gzipSync(wasm,{level:9}),n=Math.ceil(z.length/3e6);for(let i=0;i<n;i++)fs.writeFileSync(path.join(out,`lib/gmsh-${i+1}.txt`),z.subarray(i*3e6,(i+1)*3e6).toString('base64'));
 if(n!=4)throw Error(`app.js expects 4 Gmsh pieces, got ${n}`);
-for(const f of ['index.html','app.js'])fs.copyFileSync(at('src',f),path.join(out,f));for(const f of fs.readdirSync(at('samples')))fs.copyFileSync(at('samples',f),path.join(out,'samples',f+'.txt'));fs.copyFileSync(at('LICENSE'),path.join(out,'LICENSE.txt'));
+for(const [f,o] of [['index.html'],['app.js'],['parts.cjs','parts.js']])fs.copyFileSync(at('src',f),path.join(out,o??f));fs.copyFileSync(at('LICENSE'),path.join(out,'LICENSE.txt'));
 console.log('Built dist/');
