@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Builds the page into dist/. Needs Node 18+, and clang with the wasm32 target for the solver.
 //   npm install && npm run build && npm start
-import fs from 'node:fs';import path from 'node:path';import {gzipSync} from 'node:zlib';import {execFileSync} from 'node:child_process';import {fileURLToPath} from 'node:url';import {build} from 'esbuild';
+import fs from 'node:fs';import path from 'node:path';import {gzipSync} from 'node:zlib';import {createHash} from 'node:crypto';import {execFileSync} from 'node:child_process';import {fileURLToPath} from 'node:url';import {build} from 'esbuild';
 const root=path.dirname(fileURLToPath(import.meta.url)),at=(...p)=>path.join(root,...p),pkg=at('node_modules/@loumalouomega/gmsh-wasm/dist'),gm=at('src/gmsh'),out=at('dist');
 fs.rmSync(out,{recursive:true,force:true});for(const d of [gm,path.join(out,'lib')])fs.mkdirSync(d,{recursive:true});
 
@@ -34,4 +34,6 @@ fs.writeFileSync(path.join(out,'lib/fem.txt'),fs.readFileSync(path.join(gm,'fem.
 const z=gzipSync(wasm,{level:9}),n=Math.ceil(z.length/3e6);for(let i=0;i<n;i++)fs.writeFileSync(path.join(out,`lib/gmsh-${i+1}.txt`),z.subarray(i*3e6,(i+1)*3e6).toString('base64'));
 if(n!=4)throw Error(`app.js expects 4 Gmsh pieces, got ${n}`);
 for(const [f,o] of [['index.html'],['app.js'],['parts.cjs','parts.js']])fs.copyFileSync(at('src',f),path.join(out,o??f));fs.copyFileSync(at('LICENSE'),path.join(out,'LICENSE.txt'));
+const ver=createHash('sha256');for(const f of ['app.js','parts.js','worker.js','lib/fem.txt'])ver.update(fs.readFileSync(path.join(out,f)));const v=ver.digest('hex').slice(0,10),page=path.join(out,'index.html');
+fs.writeFileSync(page,fs.readFileSync(page,'utf8').replace(/src="(parts|app)\.js"/g,`src="$1.js?v=${v}"`));
 console.log('Built dist/');

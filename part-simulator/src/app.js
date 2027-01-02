@@ -7,10 +7,10 @@ const TYPES={t10:{n:'10-node tetrahedra (recommended)',s:'10-node tetrahedra',k:
 const A={S:null,M:null,meshKey:'',sup:[],load:[],act:null,R:null,lam:1,nl:false,name:'',src:null,P:null,D:null,bad:{},tab:'S',busy:false,stale:true};
 $('lims').textContent=`One part, up to ${LIM.len} mm long, ${LIM.faces} faces and ${LIM.mb} MB. The file stays on your device.`;
 // ---- worker ----
-let W=null,wait=null,ready=null,assets=null;
+let W=null,wait=null,ready=null,assets=null;const VER=(document.currentScript.src.match(/\?.*$/)||[''])[0]; // set by the build, so that a browser never mixes files of two versions
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function load(){if(assets)return assets;const N=window.GMSH_PARTS||4,n=[...Array(N)].map((_,i)=>`lib/gmsh-${i+1}.txt`);let k=0;const get=async u=>{const r=await fetch(u);if(!r.ok)throw Error('A part of this page could not be loaded. Reload and try again.');const t=await r.text();prog('Loading the CAD reader (16 MB, once)',++k/(N+2));return t};
-  const [w,f,...p]=await Promise.all([get('worker.js'),get('lib/fem.txt'),...n.map(get)]),q=p.map(b64),g=new Uint8Array(q.reduce((a,b)=>a+b.length,0));let o=0;for(const x of q){g.set(x,o);o+=x.length}return assets={w:URL.createObjectURL(new Blob([w],{type:'text/javascript'})),f:b64(f),g}}
+  const [w,f,...p]=await Promise.all([get('worker.js'+VER),get('lib/fem.txt'+VER),...n.map(get)]),q=p.map(b64),g=new Uint8Array(q.reduce((a,b)=>a+b.length,0));let o=0;for(const x of q){g.set(x,o);o+=x.length}return assets={w:URL.createObjectURL(new Blob([w],{type:'text/javascript'})),f:b64(f),g}}
 function start(){return ready??=(async()=>{const a=await load();prog('Starting the CAD reader',.95);W=new Worker(a.w,{type:'module'});W.onmessage=({data:d})=>{if(d.say!==undefined)return prog(d.say,d.v);if(!wait)return;const w=wait;if(d.err){wait=null;w[1](Error(d.err))}else if(d.done){wait=null;w[0](d)}};W.onerror=e=>{const w=wait;wait=null;kill();w&&w[1](Error('The simulator stopped. '+(e.message||'Reload and try again.')))};await call({cmd:'init',gmsh:a.g,fem:a.f})})().catch(e=>{ready=null;throw e})}
 const call=m=>new Promise((a,b)=>{wait=[a,b];W.postMessage(m)});
 function kill(){W&&W.terminate();W=null;ready=null;A.M=null;A.meshKey='';A.open=false}
