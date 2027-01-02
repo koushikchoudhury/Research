@@ -1,0 +1,9 @@
+{
+  "name": "part-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": { "build": "node build.mjs", "start": "python3 -m http.server 8000 -d dist" },
+  "dependencies": { "@loumalouomega/gmsh-wasm": "0.4.0", "esbuild": "0.28.2" }
+}
