@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Part stress simulator</title>
+<meta name="description" content="Open a STEP or STL part, click what holds and loads it, and run a finite element stress simulation in the browser.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light;--page:#f5f6f7;--surface:#fff;--ink:#191919;--ink2:#565b60;--line:#d3d7da;--grid:#e8eaec;--accent:#1b64be;--wash:#eaf2fc;--good:#0a8f20;--crit:#cf2e2f;--warn:#b87900;--load:#c2410c;--loadw:#fff1e8}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1400px;margin:0 auto;padding:18px 20px 40px}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:0 0 8px}p{margin:0}.sub,.hint{color:var(--ink2)}.hint{font-size:13.5px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 372px;grid-template-rows:auto auto 1fr;gap:14px;margin-top:14px;align-items:start}.work{display:contents}.work>.side{grid-column:2;grid-row:1/span 3}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.side{display:grid;gap:0}.side section{padding:14px;border-top:1px solid var(--grid)}.side section:first-child{border-top:0}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 12px;min-height:38px;cursor:pointer}button:hover{background:var(--wash)}button:disabled{opacity:.45;cursor:not-allowed}
+button.on{border-color:var(--accent);background:var(--wash);box-shadow:inset 0 0 0 1px var(--accent)}
+.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;width:100%;min-height:44px}.primary:hover{background:#1757ac}
+button:focus-visible,select:focus-visible,input:focus-visible,label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+input[type=number],select{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 8px;height:38px;width:100%}
+label.f{display:block;font-size:13px;color:var(--ink2)}label.f>input,label.f>select{display:block;color:var(--ink);font-size:15px;margin-top:3px}
+.g2,.g3{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.chk{display:inline-flex;gap:7px;align-items:center;min-height:36px;cursor:pointer}
+.view{position:relative;height:min(74vh,720px);min-height:440px;overflow:hidden;background:linear-gradient(#fdfdfe,#e9edf1)}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+.view svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.bar{position:absolute;left:10px;right:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px}.bar button,.bar .chk{background:var(--surface);min-height:36px;padding:5px 10px;font-size:14px}.bar .chk{border:1px solid var(--line);border-radius:6px}
+.key{position:absolute;left:10px;bottom:10px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:13px;width:270px;max-width:calc(100% - 20px)}
+.ramp{height:11px;border-radius:3px;margin:6px 0 3px;background:linear-gradient(90deg,#0000ff,#00ffff 25%,#00ff00 50%,#ffff00 75%,#ff0000)}.ends{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+.drop{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;background:linear-gradient(#fdfdfe,#e9edf1)}.drop.over,.view.over{outline:3px dashed var(--accent);outline-offset:-10px}
+.drop b{font-size:20px}.drop .primary{width:auto;padding:9px 22px}.samples{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.busy{position:absolute;inset:0;display:grid;place-items:center;background:#ffffffa6}.busy>div{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 18px;width:min(340px,88%)}.busy progress{width:100%;height:10px;accent-color:var(--accent);margin:10px 0}.busy .r{display:flex;justify-content:space-between;align-items:center;color:var(--ink2);font-variant-numeric:tabular-nums}
+.item{border:1px solid var(--line);border-radius:6px;padding:10px;margin-bottom:8px;display:grid;gap:8px}.item.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);background:var(--w)}.item.sup{--c:var(--accent);--w:var(--wash)}.item.load{--c:var(--load);--w:var(--loadw)}
+.item header{display:flex;gap:8px;align-items:center}.item header b{flex:1}.item header i{width:12px;height:12px;border-radius:3px;background:var(--c)}.item header button,.mini{min-height:32px;padding:3px 9px;font-size:13.5px}
+.err{color:var(--crit);font-size:14px;margin-top:8px}
+dl{margin:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}dt{color:var(--ink2)}dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.big{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--grid);border-radius:8px;overflow:hidden}.big div{background:var(--surface);padding:12px 14px}.big span{display:block;color:var(--ink2);font-size:13.5px}.big b{font-size:23px;font-variant-numeric:tabular-nums;display:block;line-height:1.25}.big small{color:var(--ink2);font-size:13px}
+.st{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--grid)}.st:first-child{border-top:0;padding-top:0}.st i{flex:none;width:12px;height:12px;border-radius:50%;margin-top:5px;background:var(--k)}.st b{display:block}.st span{color:var(--ink2);font-size:14px}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:14px}.lower>.panel{padding:14px}
+.play{display:flex;gap:10px;align-items:center}.play input{flex:1;accent-color:var(--accent)}
+.notes{color:var(--ink2);font-size:14px;padding:14px}.notes ul{margin:0;padding-left:20px}.notes li{margin:5px 0;max-width:92ch}
+#chart svg{display:block;width:100%;height:260px;margin-bottom:12px}
+@media(max-width:1020px){.app,.lower{grid-template-columns:minmax(0,1fr)}.work{display:block}.vw{position:sticky;top:0;z-index:2;margin-bottom:14px}.view{height:48vh;min-height:340px}}
+@media(max-width:600px){.wrap{padding:12px}.big{grid-template-columns:repeat(2,minmax(0,1fr))}.bar .opt{display:none}.bar button,.bar .chk{padding:3px 8px;font-size:13px;min-height:32px}.key{padding:5px 8px;width:214px;font-size:12.5px}.key .chk{min-height:24px!important}}
+</style></head><body><div class="wrap">
+<h1>Part stress simulator</h1><p class="sub" id="sub">Open a 3D part, click what holds it and what loads it, and see where it is stressed. Everything runs in your browser.</p>
+<div class="app"><div class="work"><div class="vw">
+ <div class="panel view" id="view"><canvas id="cv" aria-label="3D view of the part"></canvas><svg id="ov" aria-hidden="true"></svg>
+  <div class="bar" id="bar" hidden><button id="vAll">Whole part</button><button id="vx" class="opt">X</button><button id="vy" class="opt">Y</button><button id="vz" class="opt">Z</button>
+   <label class="chk res"><input type="checkbox" id="cDef" checked><span id="magT">Exaggerate bending</span></label><label class="chk res"><input type="checkbox" id="cMesh" checked>Mesh lines</label><label class="chk res"><input type="checkbox" id="cRes" checked>Results</label></div>
+  <div class="key" id="key" hidden><label>Show <select id="fld" style="display:inline-block;width:auto;height:32px;padding:2px 6px"><option value="s">Von Mises stress</option><option value="u">Deformation</option><option value="p">Plastic strain</option></select></label><div class="ramp"></div><div class="ends" id="ends"></div><label class="chk" id="capL" style="min-height:28px"><input type="checkbox" id="cap">Skip peaks at supports</label></div>
+  <div class="drop" id="drop"><b>Drop a STEP or STL file here</b><span class="sub" id="lims"></span><button class="primary" id="pick">Choose a file</button><input type="file" id="file" accept=".step,.stp,.stl" hidden><span class="sub">or try a ready-made one</span><div class="samples" id="samples"></div></div>
+  <div class="busy" id="busy" hidden><div><b id="bT"></b><progress id="bP" max="1" value="0"></progress><div class="r"><span id="bS"></span><button class="mini" id="bX">Cancel</button></div></div></div>
+ </div><p class="err" id="err" role="alert" hidden></p></div>
+<div class="panel side" id="side">
+ <section id="sFile"><h2>1. Part</h2><p class="hint" id="info">No part open yet.</p><div style="margin-top:8px" id="reF" hidden><button class="mini" id="again">Open another part</button></div></section>
+ <section><h2>2. Material</h2><select id="mat" aria-label="Material"></select><div class="g3" id="matN" style="margin-top:8px"></div><p class="hint" id="matH" style="margin-top:6px"></p></section>
+ <section><h2>3. What holds it</h2><div id="sups"></div><button class="mini" id="addS">Add a support</button></section>
+ <section><h2>4. What loads it</h2><div id="loads"></div><button class="mini" id="addL">Add a load</button></section>
+ <section><h2>5. Mesh</h2><div class="g2"><label class="f">General size (mm)<input type="number" id="h" step="0.5" min="0.3"></label><label class="f">Holes, fillets, picked faces (mm)<input type="number" id="hf" step="0.1" min="0.1"></label></div><p class="hint" id="meshH" style="margin-top:6px">10-node tetrahedra.</p><button class="mini" id="autoB" hidden style="margin-top:6px">Set the sizes for me</button></section>
+ <section><h2>6. Run</h2><div class="g2" id="mode"><button data-m="0" class="on">Linear</button><button data-m="1">Non-linear</button></div><div id="nlO" hidden style="margin-top:8px"><label class="f">Raise the loads up to (× the values above)<input type="number" id="top" value="1" min="0.1" max="20" step="0.5"></label></div><p class="hint" id="modeH" style="margin:8px 0"></p><button class="primary" id="run" disabled>Run simulation</button><p class="err" id="rerr" role="alert" hidden></p></section>
+</div></div>
+<div id="out" hidden><div class="panel big" id="big"></div>
+<div class="lower"><div class="panel"><div id="nlP" hidden><div class="play"><button id="play" class="mini" style="min-width:64px">Play</button><input type="range" id="lam" min="0" max="1" step="0.001" aria-label="Load shown"><b id="lamT"></b></div><div id="chart" style="margin-top:10px"></div></div><dl id="res"></dl><div style="margin-top:12px"><button id="csv" class="mini">Download results (CSV)</button></div></div>
+<div class="panel"><div id="sts"></div><div style="margin-top:10px"><button id="chk" class="mini">Check with a finer mesh</button><p class="hint" id="chkT" style="margin-top:6px"></p></div></div></div></div>
+<div class="panel notes"><h2>How to read this</h2><ul>
+<li>Your file stays on your device. The page reads it, meshes it and solves it here.</li>
+<li>Supports are perfectly rigid, which makes false stress peaks where they start. The result “away from supports” skips about two elements next to them.</li>
+<li>A sharp inside corner has no true peak stress: it keeps rising as the mesh gets finer. Use the finer mesh check, and give real corners a fillet.</li>
+<li>Non-linear lets the metal yield and harden. The curve is estimated from the yield and tensile strength, not from a test certificate. Its stress is true stress, which can read a little above the tensile strength. It doesn’t predict cracking.</li>
+<li>In tests on three different parts, results matched the CalculiX solver on the same mesh: stress within 0.01 MPa for linear runs and 0.4 MPa for a non-linear one.</li>
+<li>Large rotation, buckling, contact, bolts, fatigue and impact aren’t covered. These are estimates: have someone qualified check the design before it’s used.</li>
+<li>Meshing by <a href="https://gmsh.info">Gmsh</a> (GPL 2 or later), in its <a href="https://github.com/loumalouomega/GMSH-JS">WebAssembly build</a>, changed here to run on one thread.</li><li><a href="https://github.com/koushikchoudhury/Research/tree/main/part-simulator">Source code</a>, free to use and change under the GPL, version 3 or later. It comes with no warranty.</li></ul></div>
+</div></div><script src="app.js"></script></body></html>
